@@ -4,7 +4,9 @@ Each model gets the same 6 single-turn cases. We score the model's FIRST respons
 did it answer correctly, or call the right tool with the right arguments? Also latency, tokens and list-price cost.
 Results: docs/benchmark_results.md and docs/benchmark_results.json.
 
-    python scripts/benchmark_models.py            (about 30 model calls; ~3 minutes with pacing)
+    python scripts/benchmark_models.py                         all models (about 30 calls)
+    python scripts/benchmark_models.py gpt-oss-120b            only models whose name contains this text;
+                                                               results are merged into the existing files
 """
 import json
 import re
@@ -85,6 +87,8 @@ CASES = [
 
 
 def main():
+    only = sys.argv[1] if len(sys.argv) > 1 else None
+    models = [(p, m) for p, m in MODELS if not only or m.endswith(only)]
     init_db()
     with session_scope() as s:
         lead = Lead(name="Benchmark Customer", city="Mumbai", source="benchmark", is_test=True)
@@ -92,9 +96,9 @@ def main():
         s.flush()
         prompts = {name: agent.build_system_prompt(s, lead, None, text) for name, text, _ in CASES}
         lead_id = lead.id
-    results = {f"{p}:{m}": [] for p, m in MODELS}
+    results = {f"{p}:{m}": [] for p, m in models}
     for name, text, check in CASES:
-        for p, m in MODELS:
+        for p, m in models:
             llm.TIERS["bench"] = lambda p=p, m=m: [llm.Candidate(p, m)]
             msgs = [{"role": "system", "content": prompts[name]}, {"role": "user", "content": text}]
             t0 = time.perf_counter()
@@ -110,7 +114,7 @@ def main():
             print(f"{name:22} {p}:{m:28} {'PASS' if row['passed'] else 'FAIL'} {row['latency_ms']:6} ms  {row['note'][:70]}",
                   flush=True)
             llm.reset_cooldowns()
-            time.sleep(5)  # stay under 8k tokens/minute per Groq model
+            time.sleep(5 if len(models) > 2 else 15)  # stay under per-model per-minute limits
 
     # tokens and cost from the call log
     from app.db import LLMCall
@@ -139,6 +143,13 @@ def main():
                         "list_price_usd_per_call": round(u["cost"] / u["n"], 6) if u["n"] else None})
 
     out_json = ROOT / "docs" / "benchmark_results.json"
+    if only and out_json.exists():  # merge: keep earlier rows for the models not re-run
+        prev = json.loads(out_json.read_text(encoding="utf-8"))
+        done = {r["model"] for r in summary}
+        summary = [r for r in prev["summary"] if r["model"] not in done] + summary
+        results = {**{k: v for k, v in prev["results"].items() if k not in done}, **results}
+        order = [f"{p}:{m}" for p, m in MODELS]
+        summary.sort(key=lambda r: order.index(r["model"]) if r["model"] in order else 99)
     out_json.write_text(json.dumps({"run_at": time.strftime("%Y-%m-%d %H:%M"), "summary": summary, "results": results},
                                    indent=2), encoding="utf-8")
     lines = [f"# Model benchmark results\n\nRun: {time.strftime('%Y-%m-%d %H:%M')} (local time). Same agent prompt and tools for "

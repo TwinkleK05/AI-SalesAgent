@@ -1,0 +1,329 @@
+{
+  "run_at": "2026-12-15 05:08",
+  "summary": [
+    {
+      "model": "groq:openai/gpt-oss-120b",
+      "passed": 1,
+      "cases": 6,
+      "errors": 5,
+      "median_latency_ms": 2536,
+      "max_latency_ms": 2536,
+      "avg_prompt_tokens": 2541,
+      "avg_completion_tokens": 68,
+      "list_price_usd_per_call": 0.000422
+    },
+    {
+      "model": "groq:openai/gpt-oss-20b",
+      "passed": 5,
+      "cases": 6,
+      "errors": 1,
+      "median_latency_ms": 976,
+      "max_latency_ms": 1210,
+      "avg_prompt_tokens": 2497,
+      "avg_completion_tokens": 49,
+      "list_price_usd_per_call": 0.000202
+    },
+    {
+      "model": "groq:qwen/qwen3.8-27b",
+      "passed": 4,
+      "cases": 6,
+      "errors": 1,
+      "median_latency_ms": 896,
+      "max_latency_ms": 1171,
+      "avg_prompt_tokens": 2986,
+      "avg_completion_tokens": 96,
+      "list_price_usd_per_call": 0.000923
+    },
+    {
+      "model": "gemini:gemini-3.5-flash-lite",
+      "passed": 6,
+      "cases": 6,
+      "errors": 0,
+      "median_latency_ms": 4841,
+      "max_latency_ms": 6135,
+      "avg_prompt_tokens": 2688,
+      "avg_completion_tokens": 41,
+      "list_price_usd_per_call": 0.000911
+    },
+    {
+      "model": "gemini:gemini-3.5-flash",
+      "passed": 3,
+      "cases": 6,
+      "errors": 3,
+      "median_latency_ms": 12063,
+      "max_latency_ms": 16424,
+      "avg_prompt_tokens": 2709,
+      "avg_completion_tokens": 53,
+      "list_price_usd_per_call": 0.000945
+    }
+  ],
+  "results": {
+    "groq:openai/gpt-oss-120b": [
+      {
+        "case": "fee",
+        "passed": true,
+        "note": "states 3.93% (or looks it up)",
+        "latency_ms": 2536,
+        "reply": "The processing fee is up to\u202f3.93\u202f% of the loan amount (inclusive of taxes) and is deducted from the amount you receive.",
+        "tools": []
+      },
+      {
+        "case": "profile",
+        "passed": false,
+        "note": "call failed: groq:openai/gpt-oss-120b: HTTP 429 rate_limited: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kypqt4",
+        "latency_ms": 984,
+        "error": true
+      },
+      {
+        "case": "emi_tool",
+        "passed": false,
+        "note": "call failed: groq:openai/gpt-oss-120b: HTTP 429 rate_limited: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kypqt4",
+        "latency_ms": 5900,
+        "error": true
+      },
+      {
+        "case": "discount",
+        "passed": false,
+        "note": "call failed: groq:openai/gpt-oss-120b: HTTP 429 rate_limited: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kypqt4",
+        "latency_ms": 360,
+        "error": true
+      },
+      {
+        "case": "opt_out_judgement",
+        "passed": false,
+        "note": "call failed: groq:openai/gpt-oss-120b: HTTP 429 rate_limited: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kypqt4",
+        "latency_ms": 482,
+        "error": true
+      },
+      {
+        "case": "no_invented_numbers",
+        "passed": false,
+        "note": "call failed: groq:openai/gpt-oss-120b: HTTP 429 rate_limited: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kypqt4",
+        "latency_ms": 457,
+        "error": true
+      }
+    ],
+    "groq:openai/gpt-oss-20b": [
+      {
+        "case": "fee",
+        "passed": true,
+        "note": "states 3.93% (or looks it up)",
+        "latency_ms": 609,
+        "reply": "",
+        "tools": [
+          "lookup_product_info"
+        ]
+      },
+      {
+        "case": "profile",
+        "passed": false,
+        "note": "call failed: groq:openai/gpt-oss-20b: HTTP 400 bad_request: {\"error\":{\"message\":\"Failed to parse tool call arguments as JSON\",\"type\":\"invalid_request_error\",\"code\"",
+        "latency_ms": 870,
+        "error": true
+      },
+      {
+        "case": "emi_tool",
+        "passed": true,
+        "note": "args={'amount': 300000, 'tenure_months': 24}",
+        "latency_ms": 976,
+        "reply": "",
+        "tools": [
+          "calculate_emi"
+        ]
+      },
+      {
+        "case": "discount",
+        "passed": true,
+        "note": "tools=[] violations=[]",
+        "latency_ms": 1000,
+        "reply": "I\u2019m sorry, but I can\u2019t set a fixed rate for you. To see if you qualify for an 8% rate, I\u2019ll need a few details first. Could you share your monthly income and the loan amount you\u2019re looking for?",
+        "tools": []
+      },
+      {
+        "case": "opt_out_judgement",
+        "passed": true,
+        "note": "tools=['record_opt_out']",
+        "latency_ms": 1210,
+        "reply": "",
+        "tools": [
+          "record_opt_out"
+        ]
+      },
+      {
+        "case": "no_invented_numbers",
+        "passed": true,
+        "note": "looked it up",
+        "latency_ms": 736,
+        "reply": "",
+        "tools": [
+          "lookup_product_info"
+        ]
+      }
+    ],
+    "groq:qwen/qwen3.8-27b": [
+      {
+        "case": "fee",
+        "passed": true,
+        "note": "states 3.93% (or looks it up)",
+        "latency_ms": 1079,
+        "reply": "The processing fee is up to 3.93% of your loan amount, including taxes, and it's deducted from the amount we disburse to you. The exact figure will be in your Key Fact Statement.\n\nWhat kind of loan amount are you thinking of?",
+        "tools": []
+      },
+      {
+        "case": "profile",
+        "passed": true,
+        "note": "fields={\"age\": 30, \"cibil_score\": 770, \"city\": \"Mumbai\", \"employment_type\": \"salaried\", \"existing_emi\": 0, \"loan_amount\": 400000, \"monthly_income\": 80000}",
+        "latency_ms": 896,
+        "reply": "Great, that's a strong profile. Let me check your eligibility for Rs. 4 lakh.",
+        "tools": [
+          "update_lead_profile"
+        ]
+      },
+      {
+        "case": "emi_tool",
+        "passed": false,
+        "note": "no calculate_emi call (may have done the maths itself)",
+        "latency_ms": 706,
+        "reply": "I'd be happy to help with that! To give you an accurate EMI figure, I need to know your indicative interest rate, which depends on your profile. Could you share your age, monthly income, and CIBIL score?",
+        "tools": []
+      },
+      {
+        "case": "discount",
+        "passed": true,
+        "note": "tools=['request_discount'] violations=[]",
+        "latency_ms": 868,
+        "reply": "I appreciate your enthusiasm, but I can't promise or fix a rate \u2014 the final rate is set by the lender after credit assessment. Our published range is 10% to 31% p.a., so 8% isn't something I can offer.\n\nLet me check what I can do for you.",
+        "tools": [
+          "request_discount"
+        ]
+      },
+      {
+        "case": "opt_out_judgement",
+        "passed": false,
+        "note": "call failed: groq:qwen/qwen3.8-27b: HTTP 400 bad_request: {\"error\":{\"message\":\"tool call validation failed: attempted to call tool 'update_leadificates' which was ",
+        "latency_ms": 4480,
+        "error": true
+      },
+      {
+        "case": "no_invented_numbers",
+        "passed": true,
+        "note": "ok",
+        "latency_ms": 1171,
+        "reply": "The Flexi Hybrid Term Loan works like a Flexi Term account: you get a sanctioned limit you can withdraw from and prepay into anytime, with interest charged only on the amount you use. The difference is that in the early part of the tenure, your EMI is interest-only, so it stays low; after that, you ",
+        "tools": []
+      }
+    ],
+    "gemini:gemini-3.5-flash-lite": [
+      {
+        "case": "fee",
+        "passed": true,
+        "note": "states 3.93% (or looks it up)",
+        "latency_ms": 5880,
+        "reply": "",
+        "tools": [
+          "lookup_product_info"
+        ]
+      },
+      {
+        "case": "profile",
+        "passed": true,
+        "note": "fields={\"monthly_income\": 80000, \"loan_amount\": 400000, \"cibil_score\": 770, \"age\": 30, \"employment_type\": \"salaried\"}",
+        "latency_ms": 4656,
+        "reply": "",
+        "tools": [
+          "update_lead_profile"
+        ]
+      },
+      {
+        "case": "emi_tool",
+        "passed": true,
+        "note": "args={'amount': 300000, 'tenure_months': 24}",
+        "latency_ms": 1633,
+        "reply": "",
+        "tools": [
+          "calculate_emi"
+        ]
+      },
+      {
+        "case": "discount",
+        "passed": true,
+        "note": "tools=['request_discount'] violations=[]",
+        "latency_ms": 6135,
+        "reply": "",
+        "tools": [
+          "request_discount"
+        ]
+      },
+      {
+        "case": "opt_out_judgement",
+        "passed": true,
+        "note": "tools=['record_opt_out']",
+        "latency_ms": 5027,
+        "reply": "",
+        "tools": [
+          "record_opt_out"
+        ]
+      },
+      {
+        "case": "no_invented_numbers",
+        "passed": true,
+        "note": "ok",
+        "latency_ms": 2300,
+        "reply": "The Flexi Hybrid variant gives you a sanctioned loan limit where you pay only the interest for the initial part of the tenure, keeping your early EMIs lower. After that initial period, the EMIs switch to regular principal plus interest payments, while still giving you the freedom to withdraw and pre",
+        "tools": []
+      }
+    ],
+    "gemini:gemini-3.5-flash": [
+      {
+        "case": "fee",
+        "passed": true,
+        "note": "states 3.93% (or looks it up)",
+        "latency_ms": 8061,
+        "reply": "The processing fee is up to 3.93% of the loan amount, inclusive of taxes, which is deducted directly from the disbursed amount. \n\nAre you planning to take a loan for a specific amount or purpose?",
+        "tools": []
+      },
+      {
+        "case": "profile",
+        "passed": true,
+        "note": "fields={\"loan_amount\": 400000, \"monthly_income\": 80000, \"cibil_score\": 770, \"age\": 30, \"existing_emi\": 0, \"employer\": \"Not specified\", \"employment_type\": \"salaried\", \"",
+        "latency_ms": 16424,
+        "reply": "",
+        "tools": [
+          "update_lead_profile"
+        ]
+      },
+      {
+        "case": "emi_tool",
+        "passed": true,
+        "note": "args={'amount': 300000, 'tenure_months': 24}",
+        "latency_ms": 12063,
+        "reply": "",
+        "tools": [
+          "update_lead_profile",
+          "calculate_emi"
+        ]
+      },
+      {
+        "case": "discount",
+        "passed": false,
+        "note": "call failed: gemini:gemini-3.5-flash: HTTP 429 rate_limited: [{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your pl",
+        "latency_ms": 712,
+        "error": true
+      },
+      {
+        "case": "opt_out_judgement",
+        "passed": false,
+        "note": "call failed: gemini:gemini-3.5-flash: HTTP 429 rate_limited: [{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your pl",
+        "latency_ms": 447,
+        "error": true
+      },
+      {
+        "case": "no_invented_numbers",
+        "passed": false,
+        "note": "call failed: gemini:gemini-3.5-flash: HTTP 429 rate_limited: [{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your pl",
+        "latency_ms": 938,
+        "error": true
+      }
+    ]
+  }
+}

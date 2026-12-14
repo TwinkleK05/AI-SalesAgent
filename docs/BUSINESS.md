@@ -82,7 +82,7 @@ document hassle · "am I even eligible?" · data privacy and trust · "the amoun
 | Follow-up discipline | Engine decides who, when, which channel and when to stop; consent, opt-out and quiet hours enforced in code | Follow-up conversion; opt-out complaints = 0 |
 | Human time on the right leads | High-value, angry, discount and stuck conversations go to humans with full context | Applications per human hour |
 | Management visibility | Daily AI-written report with patterns, problems and recommended actions | Faster fixes to the funnel |
-| Cost | About Rs. 0.25 of model cost per conversation at list prices (zero on free tiers) vs a tele-caller's cost per contact | Cost per application (see [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md)) |
+| Cost | Measured about Rs. 0.2 of model cost per conversation at list prices (zero on free tiers) vs roughly Rs. 28 per connected tele-caller conversation (assumed) | Cost per application (see [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md)) |
 
 ## 8. Solution in one paragraph
 
