@@ -54,7 +54,7 @@ personal loan. Return ONLY a JSON object with these keys:
 TRANSCRIPT:
 {transcript(conv)}"""
     data = llm.chat_json([{"role": "user", "content": prompt}], tier="small", purpose="analysis",
-                         temperature=0.1, max_tokens=700, lead_id=lead.id, is_test=lead.is_test, db=s)
+                         temperature=0.1, max_tokens=2000, lead_id=lead.id, is_test=lead.is_test, db=s)
     data["objections"] = [o for o in data.get("objections") or [] if o in OBJECTIONS]
     if data.get("disposition") not in DISPOSITIONS:
         data["disposition"] = "interested_undecided"

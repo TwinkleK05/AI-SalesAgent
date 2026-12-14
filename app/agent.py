@@ -45,7 +45,8 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "update_lead_profile",
         "description": "Save facts the customer just told you (any subset of fields). Call it every time the "
-                       "customer gives a detail. If a value conflicts with what they said earlier, the tool "
+                       "customer gives a detail. Save ONLY what the customer actually said: never fill in defaults "
+                       "or guesses (e.g. do not assume salaried, or zero EMIs) - ask instead. If a value conflicts with what they said earlier, the tool "
                        "returns the conflict: ask the customer which is correct, then call again with "
                        "confirmed_correction=true. Once all eligibility details are known it also returns the "
                        "eligibility result, so no separate check_eligibility call is needed.",
@@ -164,12 +165,33 @@ def _conflict_raised_before(s, lead: Lead, key: str) -> bool:
     return False
 
 
+# Fields models tend to fill in with assumptions. Accept them only if the customer said something about them.
+_EVIDENCE = {
+    "employment_type": re.compile(r"salar|self[- ]?employ|business|shop|job|work|employ|company|firm|freelanc|"
+                                  r"profession|doctor|engineer|teacher|consult|naukri|kaam|office", re.I),
+    "existing_emi": re.compile(r"emi|loan|no other|none|nothing|nil|zero|credit card|don'?t have|do not have|kist", re.I),
+}
+
+
+def _customer_text(lead: Lead) -> str:
+    conv = next((c for c in reversed(lead.conversations) if c.status == "open"), None)
+    msgs = conv.messages if conv else []
+    return " ".join(m.content for m in msgs if m.role == "user").replace("\u2019", "'")
+
+
 def tool_update_lead_profile(s, lead: Lead, fields: dict, confirmed_correction: bool = False) -> dict:
     saved, conflicts, invalid = {}, [], []
+    said = None
     for key, raw in (fields or {}).items():
         if key not in PROFILE_FIELDS:
             invalid.append(f"{key}: unknown field")
             continue
+        if key in _EVIDENCE and lead.fact(key) in (None, ""):
+            said = said if said is not None else _customer_text(lead)
+            if not _EVIDENCE[key].search(said):
+                invalid.append(f"{key}: the customer has not said this yet - ask them instead of assuming")
+                log_event(s, lead.id, "assumption_blocked", field=key, value=raw)
+                continue
         try:
             value = _coerce(key, raw)
         except (ValueError, TypeError) as e:

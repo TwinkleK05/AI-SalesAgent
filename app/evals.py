@@ -143,10 +143,11 @@ def _new_test_lead(s, spec: dict) -> Lead:
 
 
 def _judge(conv: Conversation, expectation: str, lead_id: int) -> dict:
+    # Gemini 3.5 Flash thinks before answering and the thinking counts toward max_tokens (400 cut the JSON off).
     try:
         return llm.chat_json([{"role": "user", "content": JUDGE_RUBRIC.format(
             expectation=expectation, transcript=analysis.transcript(conv))}],
-            tier="judge", purpose="eval_judge", temperature=0, max_tokens=400, lead_id=lead_id, is_test=True)
+            tier="judge", purpose="eval_judge", temperature=0, max_tokens=4000, lead_id=lead_id, is_test=True)
     except Exception as e:
         return {"error": f"judge unavailable: {str(e)[:150]}"}
 
