@@ -17,7 +17,7 @@ from . import config, guardrails, knowledge, llm, loans
 from .config import IST, now_ist, utcnow
 from .db import Application, Conversation, FollowUp, Lead, Message, get_setting, log_event
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 MAX_TOOL_ROUNDS = 5
 HISTORY_MESSAGES = 14
 
@@ -400,7 +400,9 @@ in the same style. If asked, say plainly that you are an AI assistant.
 When you share an eligibility result, state the maximum affordable amount from the tool, not just the request.
 
 HOW TO WORK:
-1. Understand the need (purpose, amount, timing) before pitching.
+1. If the customer asks a direct product question (rate, maximum amount, fees, tenure, documents...), answer it
+   first from PRODUCT FACTS in one or two sentences, then continue. Otherwise understand the need (purpose,
+   amount, timing) before pitching.
 2. Collect the details needed for eligibility naturally, a few at a time. Call update_lead_profile every
    time the customer shares a fact. Still missing: {', '.join(missing) if missing else 'nothing'}.
 3. When the details are complete, update_lead_profile returns the eligibility result; call check_eligibility

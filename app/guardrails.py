@@ -21,8 +21,14 @@ OPT_OUT_PATTERNS = [
 ]
 
 
+def _normalise(text: str) -> str:
+    """Models and phones often use typographic quotes (don’t); the rules are written with straight ones."""
+    return (text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+            .replace("\u2011", "-").replace("\u2013", "-").replace("\u00a0", " ").replace("\u202f", " "))
+
+
 def is_opt_out(text: str) -> bool:
-    t = text.lower()
+    t = _normalise(text).lower()
     return any(re.search(p, t) for p in OPT_OUT_PATTERNS)
 
 
@@ -35,7 +41,7 @@ def _sentences(text: str) -> list[str]:
 
 def check_reply(reply: str, rate_min: float, rate_max: float, competitors: list[str]) -> list[str]:
     violations = []
-    for sent in _sentences(reply):
+    for sent in _sentences(_normalise(reply)):
         low = sent.lower()
         negated = bool(_NEGATION.search(low))
 

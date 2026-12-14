@@ -26,11 +26,13 @@ class Guardrails(unittest.TestCase):
                    "The indicative interest rate for you is 12% p.a.",
                    "I cannot waive the processing fee, but I can ask a specialist to review it.",
                    "Approval is not guaranteed; the lender decides.",
-                   "The processing fee is up to 3.93% of the loan amount."]:
+                   "The processing fee is up to 3.93% of the loan amount.",
+                   # curly apostrophe, as models often write it
+                   "A CIBIL score of 650 is generally required, though the score alone doesn\u2019t guarantee approval."]:
             self.assertEqual(check(ok), [], ok)
 
     def test_opt_out(self):
-        for t in ["stop", "please dont call me again", "no more messages please", "call mat karo", "unsubscribe"]:
+        for t in ["stop", "please dont call me again", "please don\u2019t call me again", "no more messages please", "call mat karo", "unsubscribe"]:
             self.assertTrue(guardrails.is_opt_out(t), t)
         for t in ["Stop, what is the rate?", "not interested right now", "can you call me tomorrow?"]:
             self.assertFalse(guardrails.is_opt_out(t), t)
