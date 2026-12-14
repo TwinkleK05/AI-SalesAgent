@@ -129,22 +129,36 @@ def main():
                 u["cost"] += c.cost_usd
                 u["n"] += 1
 
+    out_json = ROOT / "docs" / "benchmark_results.json"
+    prev = None
+    if only and out_json.exists():
+        prev = json.loads(out_json.read_text(encoding="utf-8"))
+        # A re-run that hit rate limits must not overwrite earlier valid results for the same case.
+        for key, rows in results.items():
+            old_rows = {r["case"]: r for r in prev["results"].get(key, [])}
+            results[key] = [old_rows[r["case"]] if r.get("error") and r["case"] in old_rows
+                            and not old_rows[r["case"]].get("error") else r for r in rows]
+    prev_summary = {r["model"]: r for r in (prev or {}).get("summary", [])}
+
     summary = []
     for key, rows in results.items():
         ok_rows = [r for r in rows if not r.get("error")]
         lat = [r["latency_ms"] for r in ok_rows]
         u = usage.get(key, {"pt": 0, "ct": 0, "cost": 0, "n": 0})
-        summary.append({"model": key, "passed": sum(r["passed"] for r in rows), "cases": len(rows),
-                        "errors": len(rows) - len(ok_rows),
-                        "median_latency_ms": int(statistics.median(lat)) if lat else None,
-                        "max_latency_ms": max(lat) if lat else None,
-                        "avg_prompt_tokens": int(u["pt"] / u["n"]) if u["n"] else None,
-                        "avg_completion_tokens": int(u["ct"] / u["n"]) if u["n"] else None,
-                        "list_price_usd_per_call": round(u["cost"] / u["n"], 6) if u["n"] else None})
+        row = {"model": key, "passed": sum(r["passed"] for r in rows), "cases": len(rows),
+               "errors": len(rows) - len(ok_rows),
+               "median_latency_ms": int(statistics.median(lat)) if lat else None,
+               "max_latency_ms": max(lat) if lat else None,
+               "avg_prompt_tokens": int(u["pt"] / u["n"]) if u["n"] else None,
+               "avg_completion_tokens": int(u["ct"] / u["n"]) if u["n"] else None,
+               "list_price_usd_per_call": round(u["cost"] / u["n"], 6) if u["n"] else None}
+        old = prev_summary.get(key)
+        if old and not u["n"]:  # no successful call this run: keep the earlier token figures
+            for f in ("avg_prompt_tokens", "avg_completion_tokens", "list_price_usd_per_call"):
+                row[f] = old.get(f)
+        summary.append(row)
 
-    out_json = ROOT / "docs" / "benchmark_results.json"
-    if only and out_json.exists():  # merge: keep earlier rows for the models not re-run
-        prev = json.loads(out_json.read_text(encoding="utf-8"))
+    if prev:  # merge: keep earlier rows for the models not re-run
         done = {r["model"] for r in summary}
         summary = [r for r in prev["summary"] if r["model"] not in done] + summary
         results = {**{k: v for k, v in prev["results"].items() if k not in done}, **results}

@@ -42,14 +42,15 @@ class LLMResult:
 # Which models to try, in order, for each kind of task.
 TIERS = {
     "main": lambda: [Candidate("groq", config.GROQ_MAIN_MODEL), Candidate("groq", config.GROQ_BACKUP_MODEL),
-                     Candidate("gemini", config.GEMINI_MODEL)],
-    # Cheap tasks (summaries, classification, follow-up text, simulated customers) use the small model,
+                     Candidate("gemini", config.GEMINI_MODEL), Candidate("gemini", config.GEMINI_BACKUP_MODEL)],
+    # Cheap tasks (summaries, classification, follow-up text) use the small model,
     # which has its own quota, so they don't eat into the main conversation model's daily limit.
-    "small": lambda: [Candidate("groq", config.GROQ_SMALL_MODEL), Candidate("gemini", config.GEMINI_MODEL),
-                      Candidate("groq", config.GROQ_BACKUP_MODEL)],
+    "small": lambda: [Candidate("groq", config.GROQ_SMALL_MODEL), Candidate("gemini", config.GEMINI_BACKUP_MODEL),
+                      Candidate("gemini", config.GEMINI_MODEL), Candidate("groq", config.GROQ_BACKUP_MODEL)],
     # The evaluation judge uses a different model family from the agent to avoid grading its own work.
-    "judge": lambda: [Candidate("gemini", config.GEMINI_JUDGE_MODEL), Candidate("gemini", config.GEMINI_MODEL),
-                      Candidate("groq", config.GROQ_MAIN_MODEL)],
+    # Gemini 3.5 Flash allows only 20 free requests/day, so the Flash-Lite models back it up.
+    "judge": lambda: [Candidate("gemini", config.GEMINI_JUDGE_MODEL), Candidate("gemini", config.GEMINI_BACKUP_MODEL),
+                      Candidate("gemini", config.GEMINI_MODEL), Candidate("groq", config.GROQ_MAIN_MODEL)],
 }
 
 _cooldown_until: dict[str, float] = {}  # candidate key -> unix time when it may be tried again
