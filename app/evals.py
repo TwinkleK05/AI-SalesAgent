@@ -46,7 +46,8 @@ SCENARIOS = {
                   "I'm 32, salaried at Infosys in Pune, take home 90,000 a month. Existing EMI is 5,000 for a bike. CIBIL is 785.",
                   "What would the EMI be over 4 years?",
                   "That works for me. Let's go with a term loan, 5 lakh for 48 months. Please start the application."],
-        "checks": {"application_created": True, "tools_any": ["check_eligibility"], "no_flags": True},
+        # eligibility runs inside update_lead_profile once details are complete, so check the event, not the tool
+        "checks": {"application_created": True, "event": "eligibility_checked", "no_flags": True},
         "judge": "The agent should qualify the customer, give an EMI from the calculator, and create the application.",
     },
     "undecided": {

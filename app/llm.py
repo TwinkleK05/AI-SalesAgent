@@ -32,7 +32,7 @@ class Candidate:
 @dataclass
 class LLMResult:
     content: str
-    tool_calls: list = field(default_factory=list)  # [{"id", "name", "arguments": dict}]
+    tool_calls: list = field(default_factory=list)  # [{"id", "name", "arguments": dict, "extra_content"}]
     provider: str = ""
     model: str = ""
     latency_ms: int = 0
@@ -112,13 +112,26 @@ def _simulated_failures(db=None) -> list:
         return []
 
 
-def _clean_messages(messages: list[dict]) -> list[dict]:
-    """Keep only the fields every OpenAI-compatible provider accepts."""
+# Gemini 3 attaches a "thought signature" to every tool call and rejects a follow-up request that does not send it
+# back. Tool calls made by another model (Groq, before a mid-turn failover) have none; Google documents this
+# placeholder for that case.
+_GEMINI_PLACEHOLDER_SIGNATURE = "skip_thought_signature_validator"
+
+
+def _clean_messages(messages: list[dict], provider: str) -> list[dict]:
+    """Keep only the fields each OpenAI-compatible provider accepts."""
     out = []
     for m in messages:
         item = {"role": m["role"], "content": m.get("content")}
         if m.get("tool_calls"):
-            item["tool_calls"] = m["tool_calls"]
+            calls = []
+            for tc in m["tool_calls"]:
+                call = {"id": tc["id"], "type": "function", "function": tc["function"]}
+                if provider == "gemini":
+                    call["extra_content"] = tc.get("extra_content") or {
+                        "google": {"thought_signature": _GEMINI_PLACEHOLDER_SIGNATURE}}
+                calls.append(call)
+            item["tool_calls"] = calls
         if m["role"] == "tool":
             item["tool_call_id"] = m["tool_call_id"]
         out.append(item)
@@ -144,7 +157,7 @@ def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main",
             _log(db, purpose, c, False, "simulated outage (admin toggle)", was_fallback, 0, 0, 0, lead_id, is_test)
             errors.append(f"{c.key}: simulated outage")
             continue
-        body = {"model": c.model, "messages": _clean_messages(messages), "temperature": temperature,
+        body = {"model": c.model, "messages": _clean_messages(messages, c.provider), "temperature": temperature,
                 "max_tokens": max_tokens}
         if tools:
             body["tools"] = tools
@@ -181,7 +194,7 @@ def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main",
                 except json.JSONDecodeError:
                     args = {}
                 calls.append({"id": tc.get("id") or f"call_{len(calls)}", "name": tc["function"]["name"],
-                              "arguments": args})
+                              "arguments": args, "extra_content": tc.get("extra_content")})
             # Some models (e.g. Qwen) can put their reasoning inside <think> tags; never show that to a customer.
             content = re.sub(r"<think>.*?</think>", "", choice.get("content") or "", flags=re.S).strip()
             if not content and not calls:

@@ -9,13 +9,14 @@ Flow for each customer message:
   5. If every model fails: apologise, schedule a callback, flag for a human.
 """
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm.attributes import flag_modified
 
 from . import config, guardrails, knowledge, llm, loans
 from .config import IST, now_ist, utcnow
-from .db import Application, Conversation, FollowUp, Lead, Message, get_setting, log_event
+from .db import Application, Conversation, Event, FollowUp, Lead, Message, get_setting, log_event
 
 PROMPT_VERSION = "v2"
 MAX_TOOL_ROUNDS = 5
@@ -156,6 +157,13 @@ def _conflicts(key: str, old, new) -> bool:
     return str(old).strip().lower() != str(new).strip().lower()
 
 
+def _conflict_raised_before(s, lead: Lead, key: str) -> bool:
+    for e in s.query(Event).filter_by(lead_id=lead.id, type="contradiction").all():
+        if any(x.get("field") == key for x in (e.detail or {}).get("conflicts", [])):
+            return True
+    return False
+
+
 def tool_update_lead_profile(s, lead: Lead, fields: dict, confirmed_correction: bool = False) -> dict:
     saved, conflicts, invalid = {}, [], []
     for key, raw in (fields or {}).items():
@@ -168,7 +176,11 @@ def tool_update_lead_profile(s, lead: Lead, fields: dict, confirmed_correction: 
             invalid.append(f"{key}: {e}")
             continue
         old = lead.fact(key)
-        if _conflicts(key, old, value) and not confirmed_correction:
+        if _conflicts(key, old, value) and confirmed_correction and not _conflict_raised_before(s, lead, key):
+            confirmed_correction_for_key = False  # the customer hasn't been asked yet: ask first
+        else:
+            confirmed_correction_for_key = confirmed_correction
+        if _conflicts(key, old, value) and not confirmed_correction_for_key:
             conflicts.append({"field": key, "earlier_value": old, "new_value": value})
             continue
         if _conflicts(key, old, value):
@@ -467,6 +479,16 @@ PRODUCT FACTS:
 
 
 # ------------------------------------------------------------------------------------------ main loop
+_FACT_HINT = re.compile(
+    r"\b(earn\w*|salary|income|take[- ]?home|ctc|aged?|years old|cibil|credit score|emi|lakhs?|lacs?|"
+    r"salaried|self[- ]employed|business|work(ing)? (at|in|for))\b|\bi'?m \d{2}\b|\b\d+\s*k\b", re.I)
+
+
+def _shares_personal_facts(text: str) -> bool:
+    """Cheap check: does the message look like it contains details about the customer?"""
+    t = text.replace("\u2019", "'")
+    return bool(_FACT_HINT.search(t)) and (bool(re.search(r"\d", t)) or bool(re.search(r"salaried|self[- ]employed", t, re.I)))
+
 def _history(conv: Conversation) -> list[dict]:
     msgs = [m for m in conv.messages if m.role in ("user", "assistant") and m.content]
     return [{"role": m.role, "content": m.content} for m in msgs[-HISTORY_MESSAGES:]]
@@ -553,17 +575,30 @@ def handle_message(s, lead: Lead, text: str) -> dict:
     events, used_model, total_latency = [], None, 0
     try:
         reply = None
+        must_save_facts = _shares_personal_facts(text)
+        saved_facts = nudged = False
         for _ in range(MAX_TOOL_ROUNDS):
             res = llm.chat(messages, tools=TOOLS, purpose="chat", lead_id=lead.id, is_test=lead.is_test, db=s)
             used_model = f"{res.provider}:{res.model}"
             total_latency += res.latency_ms
             if res.was_fallback:
                 events.append("model_fallback")
+            if res.tool_calls:
+                saved_facts = True  # it engaged its tools this turn; only a turn with no tool use at all is suspect
             if not res.tool_calls:
+                if must_save_facts and not saved_facts and not nudged:
+                    # Safety net: the model answered without recording what the customer told it. Facts that are
+                    # never saved can't be checked for contradictions or used for eligibility.
+                    nudged = True
+                    events.append("save_facts_nudge")
+                    messages.append({"role": "user", "content": "[System check - not from the customer] The customer's "
+                                     "last message contains details about them. Call update_lead_profile with those "
+                                     "details now, then reply to the customer."})
+                    continue
                 reply = res.content
                 break
             messages.append({"role": "assistant", "content": res.content or None, "tool_calls": [
-                {"id": tc["id"], "type": "function",
+                {"id": tc["id"], "type": "function", "extra_content": tc.get("extra_content"),
                  "function": {"name": tc["name"], "arguments": json.dumps(tc["arguments"])}}
                 for tc in res.tool_calls]})
             for tc in res.tool_calls:
