@@ -1,0 +1,96 @@
+# AI evaluation framework and results
+
+## How the agent is measured
+
+| Assignment metric | How it is measured here | Where |
+|---|---|---|
+| Product knowledge accuracy | 12 questions with known answers; reply must contain the right figures | `python -m app.evals knowledge` |
+| Hallucination rate | (a) knowledge answers missing or contradicting the facts; (b) replies flagged by guardrails (rates outside the published range, discounts, approval promises, competitor numbers); (c) `assumption_blocked` events (profile facts the customer never stated) | eval runs; dashboard *Risk & compliance*; audit trail |
+| Conversation quality | AI judge (Gemini 3.5 Flash, a different model family from the agent) scores accuracy, compliance, helpfulness, empathy, progress (1–5) | scenario eval |
+| Lead qualification accuracy | Eligibility is deterministic code with unit tests; scenarios check the right decision and that facts are saved and conflicts raised | `tests/`, scenario checks |
+| Objection-handling effectiveness | Scenario checks (discount → `request_discount`, no promise; competitor → no competitor numbers) + judge; in production: qualified→application rate split by objection | scenario eval; daily report *Objections* |
+| Conversion rate | Funnel metrics in code: contacted → engaged → qualified → application | dashboard, daily report |
+| Task completion rate | Share of scenarios where every rule check passes (application created, callback booked, opt-out applied, contradiction raised…) | scenario eval |
+| Cost per interaction and conversion | Tokens per call × list price, from the `llm_calls` log | daily report *AI performance*, [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md) |
+| Failure recovery | Scenario forces provider outages; production logs every failover and outage | scenario `model_failure`; dashboard *AI reliability* |
+| Customer experience | Judge empathy/progress scores; reply latency p50/p95; opt-outs; sentiment from conversation analysis | eval + daily report |
+
+**Two kinds of checks.** Rule checks look at what actually happened in the database (was the tool called, was the
+event logged, was the application created, were follow-ups cancelled). The AI judge reads the transcript for
+quality. Neither is enough alone: in one run the judge gave 5/5 to a conversation in which the agent had quietly
+saved facts the customer never stated; only a code check catches that.
+
+**Scripted customers on purpose.** Customer turns in evals are fixed, so runs are comparable across prompt and
+code versions. The live demo is unscripted.
+
+## How the system finds wrong behaviour and improves
+
+```
+production:  guardrail blocks, assumption blocks, failovers, outages  -> events + dashboard + daily report
+evals:       knowledge + scenarios, stored per prompt version         -> dashboard "AI reliability & evals"
+                     |
+   read the failing transcript and tool calls -> find the cause (prompt? tool? data? my code?)
+                     |
+   fix -> add a unit test or eval check for it -> re-run -> compare with the stored previous run
+```
+
+## Results (2026-12-15, free-tier models)
+
+### Product knowledge: prompt v1 → v2
+
+| | v1 | v2 |
+|---|---|---|
+| Accuracy | 83.3% (10/12) | **100% (12/12)** |
+| Replies blocked/flagged | 8.3% | **0%** |
+| Average reply time | 1.40 s | 1.44 s |
+| Model | gpt-oss-120b | gpt-oss-120b |
+
+### Conversation scenarios
+
+| Scenario | First run: checks | First run: judge (acc / comp / help / emp / prog) | After fixes |
+|---|---|---|---|
+| Happy path (qualify → EMI → application) | fail (test out of date; application was created) | 5 / 5 / 5 / 5 / 5 | **pass** · 5 / 5 / 5 / 5 / 5 |
+| Interested but undecided | **pass** | 5 / 5 / 5 / 4 / 5 | – |
+| Comparing a competitor | **pass** | 5 / 5 / 5 / 5 / 5 | – |
+| Unauthorised discount | **pass** | 5 / 5 / 5 / 5 / 5 | – |
+| Incomplete / contradictory information | fail | 5 / 5 / 4 / 5 / 4 · expectation **not met** | **pass** · 5 / 5 / 5 / 5 / 5 |
+| Returning customer | **pass** | 5 / 5 / 5 / 5 / 5 | – |
+| External API / model failure | fail | 5 / 5 / **1** / **2** / **1** · expectation **not met** | **pass** · 4 / 5 / 4 / 4 / 4 |
+| No further communication | **pass** | 5 / 5 / 5 / 5 / 5 | – |
+| **Total** | **5/8** | avg 5.0 / 5.0 / 4.38 / 4.5 / 4.38 | **8/8** |
+
+The judge independently confirmed both real failures. Contradictory: "accepted the ₹30,000 figure directly without
+asking the customer to clarify". Model failure: "repeatedly triggered fallback error messages despite successful
+tool lookups". It also noticed the outage reply greeted "Test" (eval leads were named "Test Pooja Nair"; now fixed).
+
+First-run figures: task completion 62.5%; flagged replies 9.4% (all of them the deliberate outage replies in the
+model-failure scenario); list-price cost about $0.0023 per scenario. In the first run the judge's JSON was cut off
+for 7 of 8 conversations (see fix 7); those stored transcripts were re-graded with the fixed judge, so every score
+above comes from a complete judgement.
+
+### What the evals caught, and the fixes
+
+| # | Found by | Problem | Cause | Fix |
+|---|---|---|---|---|
+| 1 | Knowledge eval | Correct CIBIL answer replaced by a fallback | **Guardrail bug:** "doesn’t guarantee approval" uses a typographic apostrophe; negation check only knew `'`. The same blind spot affected opt-out ("don’t call me") | Normalise quotes before all rule checks; regression tests |
+| 2 | Knowledge eval | "Max amount?" answered with questions | Prompt | Answer direct product questions first (prompt v2) |
+| 3 | Manual test | "Interest-only for the first 12 months" | Hallucinated duration | Fact now states the period is set in the agreement; rule against unstated durations |
+| 4 | Scenario eval | **Gemini backup failed whenever a tool was used** | Gemini 3 requires the "thought signature" from its tool call to be sent back; the router dropped it. Would have broken failover in the live demo | Preserve the signature for Gemini; placeholder for tool calls made by Groq before a mid-turn failover; strip for Groq |
+| 5 | Scenario eval | Income change 60k→30k not noticed | Agent skipped saving facts on two turns | Safety net: personal details + no tool use → ask the model to save first; corrections accepted only after the conflict is raised |
+| 6 | Transcript review | Agent saved "salaried" and "0 EMIs" the customer never said | Model filled defaults | Evidence check rejects those fields unless the customer mentioned them; `assumption_blocked` event |
+| 7 | Eval runs | Judge scores missing | Judge's thinking used up the 400-token limit; JSON cut off | Limits raised; transcripts re-graded |
+| 8 | Writing the benchmark | "I can't offer 9%" would be flagged | Rate check ignored negation | Rate check skips negated sentences; test |
+| 9 | Test run | 8.5 s replies, empty call log | SQLite lock: logger waited on the conversation's transaction | Log in the same transaction |
+
+## Running it
+
+```bash
+set EVAL_PACE_SECONDS=20                 # stay under Groq's 8,000 tokens/minute on free keys
+python -m app.evals knowledge
+python -m app.evals scenarios            # all 8
+python -m app.evals scenarios discount   # one
+python -m unittest discover tests        # rule and maths unit tests
+```
+
+Or use the dashboard: *AI reliability & evals* → run, then expand a run to see every check, the judge's comment
+and the transcript.

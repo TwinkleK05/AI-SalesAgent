@@ -133,7 +133,9 @@ TRANSCRIPT:
 
 
 def _new_test_lead(s, spec: dict) -> Lead:
-    lead = Lead(name=spec["name"], city=spec.get("city"), source="evaluation", is_test=True, consent=True)
+    # "Test Pooja Nair" made the agent greet "Test"; keep a real first name and mark eval leads at the end.
+    name = spec["name"].removeprefix("Test ") + " (eval)"
+    lead = Lead(name=name, city=spec.get("city"), source="evaluation", is_test=True, consent=True)
     s.add(lead)
     s.flush()
     for k in ("age", "employment_type", "monthly_income", "loan_amount", "loan_purpose", "city"):
