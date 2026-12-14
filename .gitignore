@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+local.db
+*.db-journal
+.pytest_cache/
+
+# assignment documents from the company - not for a public repo
+*.pdf

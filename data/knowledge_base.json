@@ -1,0 +1,102 @@
+{
+  "product": "Bajaj Finserv Personal Loan",
+  "as_of": "2026-12-15",
+  "disclaimer": "Demo project for an assignment. Not affiliated with or endorsed by Bajaj Finance Ltd / Bajaj Finserv. Figures are indicative, collected from public pages; the lender's Key Fact Statement is final.",
+  "facts": [
+    {
+      "id": "loan_amount",
+      "title": "Loan amount",
+      "text": "Personal loans of up to Rs. 75 lakh. The exact amount offered depends on income, credit score, existing EMIs and city.",
+      "source": "bajajfinserv.in/personal-loan (page title: 'Apply for Instant Personal Loan up to Rs. 75 lakh')",
+      "verified": true
+    },
+    {
+      "id": "interest_rate",
+      "title": "Interest rate",
+      "text": "Interest rates range from 10% to 31% per annum. The final rate is decided by the lender after credit assessment, based on credit score, income, employer profile and existing obligations. A sales agent cannot fix or reduce the rate.",
+      "source": "Aggregators (urbanmoney.com, billcut.com, as of Nov 2026); official rates page blocked automated access",
+      "verified": false,
+      "numbers": {"rate_min_pct": 10.0, "rate_max_pct": 31.0}
+    },
+    {
+      "id": "processing_fee",
+      "title": "Processing fee",
+      "text": "Processing fee of up to 3.93% of the loan amount, inclusive of taxes. It is deducted from the disbursed amount.",
+      "source": "Aggregators (most common figure); one source says up to 4.13%",
+      "verified": false,
+      "numbers": {"processing_fee_max_pct": 3.93}
+    },
+    {
+      "id": "tenure",
+      "title": "Tenure",
+      "text": "Repayment tenure of up to 96 months (8 years). Longer tenure lowers the EMI but increases total interest paid.",
+      "source": "Commonly cited; not confirmed from an official page",
+      "verified": false,
+      "numbers": {"tenure_min_months": 12, "tenure_max_months": 96}
+    },
+    {
+      "id": "variants",
+      "title": "Loan variants",
+      "text": "Three variants: (1) Term Loan - fixed EMI of principal plus interest for the full tenure. (2) Flexi Term Loan (Dropline) - a sanctioned limit you can withdraw from and prepay into whenever you like; interest is charged only on the amount used, and the limit reduces over the tenure. (3) Flexi Hybrid Term Loan - like Flexi Term, but in the initial part of the tenure the EMI is interest-only, which keeps early EMIs low; principal plus interest EMIs follow later.",
+      "source": "bajajfinserv.in 'All about Flexi Hybrid Term Loans' and 'Everything you need to know about Flexi Term Loans' (titles seen in search)",
+      "verified": false
+    },
+    {
+      "id": "part_prepayment",
+      "title": "Part-prepayment charges",
+      "text": "Term Loan: up to 4.72% (inclusive of taxes) on the amount prepaid. Flexi Term (Dropline) Loan and Flexi Hybrid Term Loan: no part-prepayment charges.",
+      "source": "bajajfinserv.in/part-payment-charges",
+      "verified": true
+    },
+    {
+      "id": "foreclosure",
+      "title": "Foreclosure (full prepayment) charges",
+      "text": "Foreclosure charges of up to 4.72% (inclusive of taxes) on the outstanding loan amount. Bajaj's own pages say foreclosure charges apply even on Flexi personal loans.",
+      "source": "bajajfinserv.in/personal-loan-what-are-foreclosure-charges",
+      "verified": true
+    },
+    {
+      "id": "flexi_charges",
+      "title": "Flexi facility and maintenance charges",
+      "text": "Flexi variants carry a Flexi facility charge and annual maintenance charges in addition to the processing fee. The exact percentages for personal loans should be confirmed from the Key Fact Statement.",
+      "source": "bajajfinserv.in business loan pages list these charges; personal loan figures not confirmed",
+      "verified": false
+    },
+    {
+      "id": "other_charges",
+      "title": "Bounce and penal charges",
+      "text": "EMI bounce charges of about Rs. 600 to Rs. 1,200 per bounce. Penal charges apply on overdue EMIs. Exact figures are in the Key Fact Statement.",
+      "source": "Aggregators",
+      "verified": false
+    },
+    {
+      "id": "eligibility",
+      "title": "Eligibility",
+      "text": "Indian national. Age 21 to 80 years (the upper limit applies at loan maturity). Salaried and self-employed applicants can apply. Minimum CIBIL score of 650 is generally required, though the score alone does not decide approval. Minimum monthly income depends on the city of residence (commonly cited around Rs. 25,000 per month).",
+      "source": "bajajfinserv.in/personal-loan-eligibility-and-documents and CIBIL FAQ (age, CIBIL 650, city-based income); income figure from aggregators",
+      "verified": true,
+      "numbers": {"age_min": 21, "age_max_at_maturity": 80, "cibil_min": 650, "monthly_income_min_inr": 25000}
+    },
+    {
+      "id": "documents",
+      "title": "Documents required",
+      "text": "KYC documents (Aadhaar, passport, voter ID or driving licence), PAN card, employee ID card, salary slips for the last 3 months, and bank account statements for the last 3 months. Self-employed applicants also provide Income Tax Returns and business proof.",
+      "source": "bajajfinserv.in/personal-loan-eligibility-and-documents (as seen in search) and aggregators",
+      "verified": true
+    },
+    {
+      "id": "process",
+      "title": "Application process and disbursal",
+      "text": "Fully online application: fill basic details, choose amount and tenure, complete KYC and upload documents. No collateral or guarantor is needed. Bajaj advertises quick approval and money in the bank account within 24 hours of approval for most applicants.",
+      "source": "Commonly advertised by Bajaj; not confirmed from an official page",
+      "verified": false
+    },
+    {
+      "id": "use_cases",
+      "title": "What the loan can be used for",
+      "text": "Personal loans are unsecured and can be used for most personal needs: medical emergencies, weddings, travel, home renovation, education, debt consolidation (paying off high-interest credit card debt) or large purchases.",
+      "source": "General product description on lender and aggregator pages",
+      "verified": true
+    }
+  ]
+}
