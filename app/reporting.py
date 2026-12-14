@@ -1,0 +1,284 @@
+"""Business intelligence: metrics from the database, AI-written insights, daily management report.
+
+The numbers are computed in code (exact). The LLM only interprets them: patterns, problems and
+recommended actions. If the LLM is unavailable, rule-based insights are produced instead, so the
+daily report is always delivered.
+"""
+import html
+import json
+import smtplib
+import statistics
+from collections import Counter
+from datetime import timedelta
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+
+from . import config, llm
+from .config import now_ist, utcnow
+from .db import Application, Conversation, Event, FollowUp, Lead, LLMCall, Message, Report
+
+USD_TO_INR = 85.0  # approximate; for display only
+
+
+def _pct(a, b):
+    return round(100 * a / b, 1) if b else 0.0
+
+
+def compute_metrics(s, since_hours: int = 24) -> dict:
+    since = utcnow() - timedelta(hours=since_hours)
+    leads = s.query(Lead).filter(Lead.is_test.is_(False)).all()
+    lead_ids = {l.id for l in leads}
+    convs = [c for c in s.query(Conversation).all() if c.lead_id in lead_ids]
+    engaged_ids = {c.lead_id for c in convs if any(m.role == "user" for m in c.messages)}
+    apps = [a for a in s.query(Application).all() if a.lead_id in lead_ids]
+    app_ids = {a.lead_id for a in apps}
+    qualified_ids = {l.id for l in leads if l.fact("eligibility") in ("eligible", "eligible_lower_amount")} | app_ids
+    contacted_ids = {l.id for l in leads if l.status != "new"} | engaged_ids
+    analyses = [c.analysis for c in convs if c.analysis]
+    events = [e for e in s.query(Event).all() if e.lead_id in lead_ids]
+    ev = Counter(e.type for e in events)
+    ev_today = Counter(e.type for e in events if e.created_at >= since)
+    fus = [f for f in s.query(FollowUp).all() if f.lead_id in lead_ids]
+
+    # Product demand
+    purposes = Counter((l.fact("loan_purpose") or "unknown").strip().lower()[:30] for l in leads if l.fact("loan_purpose"))
+    buckets = Counter()
+    for l in leads:
+        amt = l.fact("loan_amount")
+        if amt:
+            buckets["< 2 lakh" if amt < 2e5 else "2-5 lakh" if amt < 5e5 else "5-10 lakh" if amt < 1e6
+                    else "10-25 lakh" if amt < 2.5e6 else "25 lakh +"] += 1
+    not_eligible_reasons = Counter()
+    for e in events:
+        if e.type == "eligibility_checked" and e.detail.get("decision") == "not_eligible":
+            for r in e.detail.get("reasons", []):
+                not_eligible_reasons[r.split(" is ")[0].split(" would ")[0][:60]] += 1
+
+    # AI performance
+    calls = s.query(LLMCall).filter(LLMCall.is_test.is_(False)).all()
+    calls_today = [c for c in calls if c.created_at >= since]
+    turn_lat = [m.latency_ms for m in s.query(Message).filter(Message.role == "assistant", Message.latency_ms > 0).all()]
+    assistant_msgs = s.query(Message).filter(Message.role == "assistant").count()
+    flagged = s.query(Message).filter(Message.role == "assistant", Message.flagged.is_(True)).count()
+    cost = sum(c.cost_usd for c in calls)
+    n_conv = len([c for c in convs if any(m.role == "user" for m in c.messages)])
+
+    by_provider = {}
+    for c in calls:
+        p = by_provider.setdefault(f"{c.provider}:{c.model}", {"calls": 0, "ok": 0, "fallback": 0, "lat": []})
+        p["calls"] += 1
+        p["ok"] += c.success
+        p["fallback"] += c.was_fallback and c.success
+        if c.success:
+            p["lat"].append(c.latency_ms)
+    providers = {k: {"calls": v["calls"], "success_rate_pct": _pct(v["ok"], v["calls"]),
+                     "served_as_fallback": v["fallback"],
+                     "median_latency_ms": int(statistics.median(v["lat"])) if v["lat"] else None}
+                 for k, v in by_provider.items()}
+
+    top_leads = sorted([l for l in leads if not l.opted_out and l.status not in ("lost", "not_eligible",
+                                                                                 "application_created")],
+                       key=lambda l: -l.score)[:8]
+    return {
+        "generated_at_ist": now_ist().strftime("%d %b %Y %H:%M"),
+        "window_hours": since_hours,
+        "leads": {"total": len(leads), "new_in_window": sum(1 for l in leads if l.created_at >= since),
+                  "by_status": dict(Counter(l.status for l in leads)),
+                  "needs_human_open": sum(1 for l in leads if l.needs_human and not l.opted_out)},
+        "funnel": {"ingested": len(leads), "contacted": len(contacted_ids), "engaged": len(engaged_ids),
+                   "qualified": len(qualified_ids), "application_created": len(app_ids)},
+        "conversion": {"contacted_to_engaged_pct": _pct(len(engaged_ids), len(contacted_ids)),
+                       "engaged_to_qualified_pct": _pct(len(qualified_ids & engaged_ids), len(engaged_ids)),
+                       "qualified_to_application_pct": _pct(len(app_ids), len(qualified_ids)),
+                       "overall_lead_to_application_pct": _pct(len(app_ids), len(leads)),
+                       "applications_in_window": sum(1 for a in apps if a.created_at >= since)},
+        "dispositions": dict(Counter(l.disposition for l in leads if l.disposition)),
+        "intents": dict(Counter(a.get("intent") for a in analyses if a.get("intent"))),
+        "sentiment": dict(Counter(a.get("sentiment") for a in analyses if a.get("sentiment"))),
+        "objections": dict(Counter(o for a in analyses for o in a.get("objections") or []).most_common()),
+        "competitors_mentioned": dict(Counter(c for a in analyses for c in a.get("competitors_mentioned") or [])),
+        "product_demand": {
+            "variants_applied": dict(Counter(a.variant for a in apps)),
+            "loan_purposes": dict(purposes.most_common(8)),
+            "amount_buckets": dict(buckets),
+            "application_value_total_inr": sum(a.amount for a in apps),
+            "avg_application_inr": int(statistics.mean([a.amount for a in apps])) if apps else 0},
+        "lost": {"lost_reasons": dict(Counter(l.lost_reason for l in leads if l.lost_reason)),
+                 "not_eligible_reasons": dict(not_eligible_reasons),
+                 "opted_out": sum(1 for l in leads if l.opted_out)},
+        "followups": {"sent_total": sum(1 for f in fus if f.status == "sent"),
+                      "sent_in_window": sum(1 for f in fus if f.status == "sent" and f.sent_at and f.sent_at >= since),
+                      "to_human_queue": sum(1 for f in fus if f.status == "to_human"),
+                      "scheduled_pending": sum(1 for f in fus if f.status == "scheduled"),
+                      "cancelled": sum(1 for f in fus if f.status in ("cancelled", "skipped")),
+                      "by_channel": dict(Counter(f.channel for f in fus if f.status in ("sent", "to_human")))},
+        "risk_and_compliance": {"discount_requests": ev["discount_request"], "contradictions_detected": ev["contradiction"],
+                                "escalations": ev["escalation"], "opt_outs": ev["opt_out"],
+                                "guardrail_blocks": ev["guardrail_block"], "llm_outages": ev["llm_outage"],
+                                "in_window": {k: ev_today[k] for k in ("discount_request", "escalation", "opt_out",
+                                                                       "guardrail_block", "llm_outage") if ev_today[k]}},
+        "ai": {"llm_calls": len(calls), "llm_calls_in_window": len(calls_today),
+               "success_rate_pct": _pct(sum(c.success for c in calls), len(calls)),
+               "fallback_served": sum(1 for c in calls if c.was_fallback and c.success),
+               "failed_calls": sum(1 for c in calls if not c.success),
+               "providers": providers,
+               "reply_latency_ms": {"median": int(statistics.median(turn_lat)) if turn_lat else None,
+                                    "p95": int(sorted(turn_lat)[int(0.95 * (len(turn_lat) - 1))]) if turn_lat else None},
+               "tokens": {"prompt": sum(c.prompt_tokens for c in calls), "completion": sum(c.completion_tokens for c in calls)},
+               "flagged_reply_rate_pct": _pct(flagged, assistant_msgs),
+               "cost": {"actual_usd": 0.0, "note": "Free tiers: actual spend is zero. Below is the list-price equivalent.",
+                        "list_price_total_usd": round(cost, 4),
+                        "per_conversation_inr": round(cost / n_conv * USD_TO_INR, 2) if n_conv else None,
+                        "per_application_inr": round(cost / len(app_ids) * USD_TO_INR, 2) if app_ids else None}},
+        "top_open_leads": [{"id": l.id, "name": l.name, "status": l.status, "disposition": l.disposition,
+                            "score": l.score, "needs_human": l.needs_human} for l in top_leads],
+    }
+
+
+def rule_insights(m: dict) -> str:
+    out = ["### Highlights"]
+    f, c = m["funnel"], m["conversion"]
+    out.append(f"- {f['ingested']} leads, {f['engaged']} engaged, {f['qualified']} qualified, "
+               f"{f['application_created']} applications ({c['overall_lead_to_application_pct']}% overall).")
+    out.append("### Problems and actions")
+    if m["objections"]:
+        top, n = next(iter(m["objections"].items()))
+        out.append(f"- Most common objection: **{top}** ({n}). Review the playbook answer for it.")
+    if c["contacted_to_engaged_pct"] < 40 and f["contacted"]:
+        out.append(f"- Only {c['contacted_to_engaged_pct']}% of contacted leads replied. Test a different first message or channel.")
+    if m["leads"]["needs_human_open"]:
+        out.append(f"- {m['leads']['needs_human_open']} leads are waiting for a human specialist. Clear this queue first.")
+    if m["risk_and_compliance"]["discount_requests"]:
+        out.append(f"- {m['risk_and_compliance']['discount_requests']} discount requests. Consider an approved, "
+                   "rule-based offer (e.g. fee concession for CIBIL 780+) so the agent can close without escalating.")
+    if m["ai"]["fallback_served"]:
+        out.append(f"- Backup model served {m['ai']['fallback_served']} calls. Check the primary model's quota.")
+    out.append("_(Rule-based insights: the AI analyst was unavailable.)_")
+    return "\n".join(out)
+
+
+def ai_insights(m: dict) -> str:
+    prompt = f"""You are the sales analyst for an AI agent selling Bajaj Finserv personal loans. Below are today's metrics
+(JSON). Write a management report in Markdown with exactly these sections:
+### Highlights (3 bullets with the most important numbers)
+### Patterns (what the data shows about customers, objections, demand, channels)
+### Problems (what is going wrong, with evidence)
+### Recommended actions (3-5 specific actions, each tied to a metric it should move)
+Be concrete and short. Use only numbers present in the data; do not invent any. If the data is small, say so.
+
+METRICS:
+{json.dumps(m, default=str)[:12000]}"""
+    res = llm.chat([{"role": "user", "content": prompt}], tier="main", purpose="report", temperature=0.3, max_tokens=1200)
+    return res.content
+
+
+def _md_to_html(md: str) -> str:
+    out, in_list = [], False
+    for line in md.splitlines():
+        t = html.escape(line.strip())
+        import re
+        t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+        t = re.sub(r"_(.+?)_", r"<i>\1</i>", t)
+        if t.startswith("- ") or t.startswith("* "):
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append(f"<li>{t[2:]}</li>")
+            continue
+        if in_list:
+            out.append("</ul>")
+            in_list = False
+        if t.startswith("### ") or t.startswith("## "):
+            out.append(f"<h3>{t.lstrip('#').strip()}</h3>")
+        elif t:
+            out.append(f"<p>{t}</p>")
+    if in_list:
+        out.append("</ul>")
+    return "\n".join(out)
+
+
+def render_html(m: dict, insights_md: str) -> str:
+    f, c, ai = m["funnel"], m["conversion"], m["ai"]
+
+    def table(d: dict, h1="Item", h2="Count"):
+        if not d:
+            return "<p style='color:#777'>No data yet.</p>"
+        rows = "".join(f"<tr><td>{html.escape(str(k))}</td><td style='text-align:right'>{html.escape(str(v))}</td></tr>"
+                       for k, v in d.items())
+        return f"<table><tr><th>{h1}</th><th>{h2}</th></tr>{rows}</table>"
+
+    funnel_rows = "".join(
+        f"<tr><td>{k.replace('_', ' ').title()}</td><td style='text-align:right'>{v}</td>"
+        f"<td><div style='background:#1f6feb;height:10px;width:{max(2, int(200 * v / max(1, f['ingested'])))}px'></div></td></tr>"
+        for k, v in f.items())
+    leads_rows = "".join(f"<tr><td>{html.escape(l['name'])}</td><td>{l['status']}</td><td>{l['disposition'] or '-'}</td>"
+                         f"<td style='text-align:right'>{l['score']:.0f}</td><td>{'yes' if l['needs_human'] else ''}</td></tr>"
+                         for l in m["top_open_leads"])
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Daily sales report</title><style>
+body{{font-family:Segoe UI,Arial,sans-serif;max-width:860px;margin:24px auto;color:#1b1f24;padding:0 16px}}
+h1{{font-size:22px;margin-bottom:4px}} h2{{font-size:17px;margin-top:28px;border-bottom:1px solid #ddd;padding-bottom:4px}}
+h3{{font-size:15px;margin:16px 0 6px}} table{{border-collapse:collapse;margin:6px 0;min-width:320px}}
+td,th{{border-bottom:1px solid #eee;padding:5px 10px;font-size:14px;text-align:left}} .kpis{{display:flex;gap:12px;flex-wrap:wrap}}
+.kpi{{border:1px solid #e3e3e3;border-radius:8px;padding:10px 14px;min-width:130px}} .kpi b{{display:block;font-size:22px}}
+.note{{color:#666;font-size:12px}}</style></head><body>
+<h1>AI Sales Agent - Daily Management Report</h1>
+<div class="note">Bajaj Finserv Personal Loans (demo, synthetic data) &middot; generated {m['generated_at_ist']} IST &middot; window: last {m['window_hours']}h for "today" figures</div>
+<div class="kpis" style="margin-top:14px">
+<div class="kpi"><b>{f['ingested']}</b>Leads</div><div class="kpi"><b>{f['engaged']}</b>Engaged</div>
+<div class="kpi"><b>{f['application_created']}</b>Applications</div>
+<div class="kpi"><b>{c['overall_lead_to_application_pct']}%</b>Lead to application</div>
+<div class="kpi"><b>{ai['reply_latency_ms']['median'] or '-'} ms</b>Median reply time</div>
+<div class="kpi"><b>Rs. {ai['cost']['per_conversation_inr'] if ai['cost']['per_conversation_inr'] is not None else '-'}</b>AI cost / conversation*</div></div>
+<h2>Insights and recommended actions</h2>{_md_to_html(insights_md)}
+<h2>Funnel</h2><table>{funnel_rows}</table>
+<h2>Objections</h2>{table(m['objections'], 'Objection')}
+<h2>Dispositions</h2>{table(m['dispositions'], 'Disposition')}
+<h2>Product demand</h2><h3>Loan purposes</h3>{table(m['product_demand']['loan_purposes'], 'Purpose')}
+<h3>Requested amounts</h3>{table(m['product_demand']['amount_buckets'], 'Amount')}
+<h3>Variants applied for</h3>{table(m['product_demand']['variants_applied'], 'Variant')}
+<h2>Lost sales</h2>{table(m['lost']['lost_reasons'], 'Lost reason')}{table(m['lost']['not_eligible_reasons'], 'Not eligible because')}
+<h2>Follow-ups</h2>{table({k: v for k, v in m['followups'].items() if k != 'by_channel'}, 'Follow-ups')}
+<h2>Leads to prioritise</h2><table><tr><th>Lead</th><th>Status</th><th>Disposition</th><th>Score</th><th>Needs human</th></tr>{leads_rows}</table>
+<h2>Risk and compliance</h2>{table({k: v for k, v in m['risk_and_compliance'].items() if k != 'in_window'}, 'Event')}
+<h2>AI performance</h2>{table({'LLM calls': ai['llm_calls'], 'Success rate %': ai['success_rate_pct'],
+                                'Served by backup model': ai['fallback_served'], 'Failed calls': ai['failed_calls'],
+                                'Median reply latency (ms)': ai['reply_latency_ms']['median'],
+                                'p95 reply latency (ms)': ai['reply_latency_ms']['p95'],
+                                'Flagged replies %': ai['flagged_reply_rate_pct'],
+                                'Prompt tokens': ai['tokens']['prompt'], 'Completion tokens': ai['tokens']['completion'],
+                                'List-price cost (USD)': ai['cost']['list_price_total_usd']}, 'Metric', 'Value')}
+<p class="note">* Free tiers are used, so actual spend is zero; costs shown are the list-price equivalent for unit economics.</p>
+</body></html>"""
+
+
+def send_email(subject: str, html_body: str) -> str | None:
+    if not (config.SMTP_USER and config.SMTP_PASSWORD and config.REPORT_RECIPIENTS):
+        return None
+    msg = MIMEMultipart("alternative")
+    msg["Subject"], msg["From"], msg["To"] = subject, config.SMTP_USER, ", ".join(config.REPORT_RECIPIENTS)
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+    with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=20) as smtp:
+        smtp.starttls()
+        smtp.login(config.SMTP_USER, config.SMTP_PASSWORD)
+        smtp.sendmail(config.SMTP_USER, config.REPORT_RECIPIENTS, msg.as_string())
+    return ", ".join(config.REPORT_RECIPIENTS)
+
+
+def generate_daily_report(s, deliver: bool = True) -> Report:
+    m = compute_metrics(s)
+    try:
+        insights = ai_insights(m)
+    except Exception:
+        insights = rule_insights(m)
+    page = render_html(m, insights)
+    delivered = None
+    if deliver:
+        try:
+            delivered = send_email(f"AI Sales Agent daily report - {now_ist().strftime('%d %b %Y')}", page)
+        except Exception as e:
+            delivered = f"email failed: {str(e)[:120]}"
+    r = Report(report_date=now_ist().strftime("%Y-%m-%d"), metrics=m, insights_md=insights, html=page,
+               delivered_to=delivered)
+    s.add(r)
+    s.flush()
+    return r
