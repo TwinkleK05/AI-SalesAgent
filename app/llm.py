@@ -1,0 +1,197 @@
+"""Model router: one entry point for every LLM call, with automatic fallback.
+
+Order for conversation calls: Groq main model -> Groq backup model (separate quota) -> Gemini.
+A provider that fails is put on cooldown ("circuit breaker") so the next calls skip it
+instead of waiting for it to fail again. Every call is logged with latency, tokens and cost.
+"""
+import json
+import re
+import time
+from dataclasses import dataclass, field
+
+import httpx
+
+from . import config
+from .db import LLMCall, get_setting, session_scope
+
+
+class LLMUnavailable(Exception):
+    """Every provider failed or is cooling down."""
+
+
+@dataclass
+class Candidate:
+    provider: str  # "groq" | "gemini"
+    model: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.provider}:{self.model}"
+
+
+@dataclass
+class LLMResult:
+    content: str
+    tool_calls: list = field(default_factory=list)  # [{"id", "name", "arguments": dict}]
+    provider: str = ""
+    model: str = ""
+    latency_ms: int = 0
+    was_fallback: bool = False
+
+
+# Which models to try, in order, for each kind of task.
+TIERS = {
+    "main": lambda: [Candidate("groq", config.GROQ_MAIN_MODEL), Candidate("groq", config.GROQ_BACKUP_MODEL),
+                     Candidate("gemini", config.GEMINI_MODEL)],
+    # Cheap tasks (summaries, classification, follow-up text, simulated customers) use the small model,
+    # which has its own quota, so they don't eat into the main conversation model's daily limit.
+    "small": lambda: [Candidate("groq", config.GROQ_SMALL_MODEL), Candidate("gemini", config.GEMINI_MODEL),
+                      Candidate("groq", config.GROQ_BACKUP_MODEL)],
+    # The evaluation judge uses a different model family from the agent to avoid grading its own work.
+    "judge": lambda: [Candidate("gemini", config.GEMINI_MODEL), Candidate("groq", config.GROQ_MAIN_MODEL)],
+}
+
+_cooldown_until: dict[str, float] = {}  # candidate key -> unix time when it may be tried again
+_COOLDOWN = {"rate_limited": 300, "auth": 1800, "not_found": 1800, "timeout": 60, "server": 60, "simulated": 0}
+
+
+def provider_status() -> list[dict]:
+    now = time.time()
+    out = []
+    for tier, make in TIERS.items():
+        for c in make():
+            until = _cooldown_until.get(c.key, 0)
+            out.append({"tier": tier, "provider": c.provider, "model": c.model,
+                        "configured": bool(_api_key(c.provider)),
+                        "cooling_down_seconds": max(0, int(until - now))})
+    return out
+
+
+def reset_cooldowns() -> None:
+    _cooldown_until.clear()
+
+
+def _api_key(provider: str) -> str:
+    return config.GROQ_API_KEY if provider == "groq" else config.GEMINI_API_KEY
+
+
+def _base_url(provider: str) -> str:
+    return config.GROQ_BASE_URL if provider == "groq" else config.GEMINI_BASE_URL
+
+
+def _cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
+    price = config.PRICE_PER_M_TOKENS.get(model) or (
+        config.PRICE_PER_M_TOKENS["gemini"] if "gemini" in model else (0.15, 0.60))
+    return (prompt_tokens * price[0] + completion_tokens * price[1]) / 1_000_000
+
+
+def _log(purpose, c: Candidate, ok, err, fallback, latency, pt, ct, lead_id, is_test):
+    try:
+        with session_scope() as s:
+            s.add(LLMCall(lead_id=lead_id, purpose=purpose, provider=c.provider, model=c.model, success=ok,
+                          error=(err or "")[:300] or None, was_fallback=fallback, latency_ms=latency,
+                          prompt_tokens=pt, completion_tokens=ct, cost_usd=_cost(c.model, pt, ct),
+                          is_test=is_test))
+    except Exception:
+        pass  # logging must never break a customer conversation
+
+
+def _simulated_failures() -> list:
+    try:
+        with session_scope() as s:
+            return get_setting(s, "simulate_failure", []) or []
+    except Exception:
+        return []
+
+
+def _clean_messages(messages: list[dict]) -> list[dict]:
+    """Keep only the fields every OpenAI-compatible provider accepts."""
+    out = []
+    for m in messages:
+        item = {"role": m["role"], "content": m.get("content")}
+        if m.get("tool_calls"):
+            item["tool_calls"] = m["tool_calls"]
+        if m["role"] == "tool":
+            item["tool_call_id"] = m["tool_call_id"]
+        out.append(item)
+    return out
+
+
+def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main", purpose: str = "chat",
+         temperature: float = 0.4, max_tokens: int = 900, lead_id: int | None = None,
+         is_test: bool = False) -> LLMResult:
+    simulated = _simulated_failures()
+    errors = []
+    candidates = TIERS[tier]()
+    for i, c in enumerate(candidates):
+        if not _api_key(c.provider):
+            errors.append(f"{c.key}: no API key")
+            continue
+        if _cooldown_until.get(c.key, 0) > time.time():
+            errors.append(f"{c.key}: cooling down")
+            continue
+        was_fallback = i > 0
+        start = time.perf_counter()
+        if c.provider in simulated:
+            _log(purpose, c, False, "simulated outage (admin toggle)", was_fallback, 0, 0, 0, lead_id, is_test)
+            errors.append(f"{c.key}: simulated outage")
+            continue
+        body = {"model": c.model, "messages": _clean_messages(messages), "temperature": temperature,
+                "max_tokens": max_tokens}
+        if tools:
+            body["tools"] = tools
+            body["tool_choice"] = "auto"
+        try:
+            r = httpx.post(f"{_base_url(c.provider)}/chat/completions", json=body,
+                           headers={"Authorization": f"Bearer {_api_key(c.provider)}"},
+                           timeout=config.LLM_TIMEOUT_SECONDS)
+            latency = int((time.perf_counter() - start) * 1000)
+            if r.status_code != 200:
+                kind = ("rate_limited" if r.status_code == 429 else "auth" if r.status_code in (401, 403)
+                        else "not_found" if r.status_code == 404 else "server" if r.status_code >= 500 else "bad_request")
+                if kind in _COOLDOWN:
+                    wait = _COOLDOWN[kind]
+                    if kind == "rate_limited":
+                        try:
+                            wait = max(30, min(3600, int(float(r.headers.get("retry-after", wait)))))
+                        except ValueError:
+                            pass
+                    _cooldown_until[c.key] = time.time() + wait
+                msg = f"HTTP {r.status_code} {kind}: {r.text[:150]}"
+                _log(purpose, c, False, msg, was_fallback, latency, 0, 0, lead_id, is_test)
+                errors.append(f"{c.key}: {msg}")
+                continue
+            data = r.json()
+            choice = data["choices"][0]["message"]
+            usage = data.get("usage") or {}
+            calls = []
+            for tc in choice.get("tool_calls") or []:
+                try:
+                    args = json.loads(tc["function"].get("arguments") or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                calls.append({"id": tc.get("id") or f"call_{len(calls)}", "name": tc["function"]["name"],
+                              "arguments": args})
+            content = (choice.get("content") or "").strip()
+            if not content and not calls:
+                raise ValueError("empty response")
+            _log(purpose, c, True, None, was_fallback, latency, usage.get("prompt_tokens", 0),
+                 usage.get("completion_tokens", 0), lead_id, is_test)
+            return LLMResult(content, calls, c.provider, c.model, latency, was_fallback)
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            latency = int((time.perf_counter() - start) * 1000)
+            kind = "timeout" if isinstance(e, httpx.TimeoutException) else "server"
+            _cooldown_until[c.key] = time.time() + _COOLDOWN[kind]
+            _log(purpose, c, False, f"{kind}: {e}", was_fallback, latency, 0, 0, lead_id, is_test)
+            errors.append(f"{c.key}: {kind}: {e}")
+    raise LLMUnavailable("; ".join(errors))
+
+
+def chat_json(messages: list[dict], **kw) -> dict:
+    """Ask for a JSON object and parse it (tolerates code fences or text around the JSON)."""
+    res = chat(messages, **kw)
+    text = res.content
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise ValueError(f"model did not return JSON: {text[:200]}")
+    return json.loads(m.group(0))

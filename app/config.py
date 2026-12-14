@@ -1,0 +1,73 @@
+"""Settings read from environment variables (.env locally, Render dashboard in production)."""
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def now_ist() -> datetime:
+    return datetime.now(IST)
+
+
+def utcnow() -> datetime:
+    """Naive UTC timestamp, used for every column in the database."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _db_url() -> str:
+    url = os.getenv("DATABASE_URL", "").strip()
+    if not url:
+        return f"sqlite:///{ROOT / 'local.db'}"
+    # Neon/Render give postgres:// or postgresql:// - SQLAlchemy needs the psycopg driver name.
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+DATABASE_URL = _db_url()
+
+# --- LLM providers (both free tiers). Model ids are settings so they can change without code edits.
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+# Main conversation model, a second Groq model (separate per-model quota), then Gemini.
+GROQ_MAIN_MODEL = os.getenv("GROQ_MAIN_MODEL", "openai/gpt-oss-120b")
+GROQ_BACKUP_MODEL = os.getenv("GROQ_BACKUP_MODEL", "openai/gpt-oss-20b")
+GROQ_SMALL_MODEL = os.getenv("GROQ_SMALL_MODEL", "llama-3.1-8b-instant")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+
+LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "25"))
+
+# List prices (USD per 1M tokens: input, output) used to estimate what the traffic would cost on a
+# paid plan. The free tiers cost nothing; these numbers drive the unit-economics report only.
+# Update them from the providers' pricing pages if they change.
+PRICE_PER_M_TOKENS = {
+    "openai/gpt-oss-120b": (0.15, 0.60),
+    "openai/gpt-oss-20b": (0.075, 0.30),
+    "llama-3.1-8b-instant": (0.05, 0.08),
+    "gemini": (0.30, 2.50),
+}
+
+# --- Access control
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin")  # dashboard / admin APIs (HTTP Basic, user "admin")
+JOB_TOKEN = os.getenv("JOB_TOKEN", "local-job-token")  # used by the GitHub Actions scheduler
+
+# --- Report email (Gmail app password). Optional: without it reports are stored and shown, not emailed.
+SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "").strip()
+REPORT_RECIPIENTS = [r.strip() for r in os.getenv("REPORT_RECIPIENTS", "").split(",") if r.strip()]
+
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
+AGENT_NAME = os.getenv("AGENT_NAME", "Riya")
