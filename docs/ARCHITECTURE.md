@@ -10,7 +10,7 @@ flowchart LR
   I[Lead intake] --> DB[(Postgres - Neon)]
   CU[Customer: web chat + voice] <--> A[Agent loop]
   A --> R[Model router]
-  R --> G1[Groq gpt-oss-120b] & G2[Groq gpt-oss-20b] & GM[Gemini 3.5 flash-lite]
+  R --> G1[Groq gpt-oss-120b] & G2[Groq gpt-oss-20b] & GM[Gemini 3.5 flash-lite] & GM2[Gemini 3.1 flash-lite]
   A --> T[Tools: profile, eligibility, EMI, knowledge search, application, callback, discount, escalate, opt-out]
   T --> DB
   A --> GR[Guardrails]
@@ -64,14 +64,14 @@ flowchart LR
 
 ## Data model (main tables)
 
-`leads` (contact details, consent, opt-out, status, disposition, score, profile JSON with value history) ·
-`conversations` (summary, analysis JSON) · `messages` (incl. tool calls, model, latency, flags) ·
-`events` (audit trail) · `applications` · `followups` (also the simulated outbox) · `llm_calls` ·
-`knowledge` · `settings` (sales policy, failure simulation) · `reports` · `eval_runs`.
+`leads` (contact details, consent, opt-out, status, disposition, score, profile JSON with value history) Â·
+`conversations` (summary, analysis JSON) Â· `messages` (incl. tool calls, model, latency, flags) Â·
+`events` (audit trail) Â· `applications` Â· `followups` (also the simulated outbox) Â· `llm_calls` Â·
+`knowledge` Â· `settings` (sales policy, failure simulation) Â· `reports` Â· `eval_runs`.
 
 ## Lead status lifecycle
 
-`new` → `contacted` → `engaged` → `qualified` → `application_created`;
+`new` â†’ `contacted` â†’ `engaged` â†’ `qualified` â†’ `application_created`;
 side exits: `not_eligible`, `lost` (not interested, or 4 follow-ups without a reply), `opted_out`.
 `needs_human` is a flag on top of any status, with a queue on the dashboard.
 
