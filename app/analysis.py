@@ -35,7 +35,7 @@ def transcript(conv: Conversation, max_chars: int = 9000) -> str:
     return text[-max_chars:]
 
 
-def _llm_analysis(conv: Conversation, lead: Lead) -> dict:
+def _llm_analysis(s, conv: Conversation, lead: Lead) -> dict:
     prompt = f"""Analyse this sales conversation between an AI loan assistant and a customer about a Bajaj Finserv
 personal loan. Return ONLY a JSON object with these keys:
 "summary": 2-3 sentences: what the customer wants, key facts, what was agreed, what is still open,
@@ -54,7 +54,7 @@ personal loan. Return ONLY a JSON object with these keys:
 TRANSCRIPT:
 {transcript(conv)}"""
     data = llm.chat_json([{"role": "user", "content": prompt}], tier="small", purpose="analysis",
-                         temperature=0.1, max_tokens=700, lead_id=lead.id, is_test=lead.is_test)
+                         temperature=0.1, max_tokens=700, lead_id=lead.id, is_test=lead.is_test, db=s)
     data["objections"] = [o for o in data.get("objections") or [] if o in OBJECTIONS]
     if data.get("disposition") not in DISPOSITIONS:
         data["disposition"] = "interested_undecided"
@@ -105,7 +105,7 @@ def close_and_analyse(s, conv: Conversation) -> dict:
         conv.summary = None
         return {"skipped": "no customer messages"}
     try:
-        a = _llm_analysis(conv, lead)
+        a = _llm_analysis(s, conv, lead)
     except Exception as e:  # LLM down or bad JSON -> rules
         a = _rule_analysis(s, conv, lead)
         a["llm_error"] = str(e)[:200]

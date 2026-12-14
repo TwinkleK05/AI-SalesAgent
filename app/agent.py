@@ -46,7 +46,8 @@ TOOLS = [
         "description": "Save facts the customer just told you (any subset of fields). Call it every time the "
                        "customer gives a detail. If a value conflicts with what they said earlier, the tool "
                        "returns the conflict: ask the customer which is correct, then call again with "
-                       "confirmed_correction=true.",
+                       "confirmed_correction=true. Once all eligibility details are known it also returns the "
+                       "eligibility result, so no separate check_eligibility call is needed.",
         "parameters": {"type": "object", "properties": {
             "fields": {"type": "object", "description": "Field -> value. Allowed fields: " +
                        "; ".join(f"{k} ({v})" for k, v in PROFILE_FIELDS.items())},
@@ -182,6 +183,10 @@ def tool_update_lead_profile(s, lead: Lead, fields: dict, confirmed_correction: 
         lead.city = saved["city"]
     missing = [k for k in loans.REQUIRED_FOR_PRESCREEN if lead.fact(k) in (None, "")]
     out = {"saved": saved, "still_missing_for_eligibility": missing}
+    # Profile just became complete (or an eligibility input changed): run the pre-screen now, saving the model
+    # a separate tool round-trip (each one costs a request against the free-tier daily quota).
+    if not missing and not conflicts and set(saved) & set(loans.REQUIRED_FOR_PRESCREEN):
+        out["eligibility"] = tool_check_eligibility(s, lead, lead.fact("tenure_months"))
     if conflicts:
         out["conflicts"] = conflicts
         out["instruction"] = ("These values contradict what the customer said earlier. Politely point out the "
@@ -388,15 +393,18 @@ Current date/time: {now_ist().strftime('%A %d %b %Y, %H:%M')} IST.
 GOAL: Help the customer decide whether a personal loan is right for them and, if it is, take them to a
 submitted application (or a scheduled callback). Sell responsibly: a loan they cannot repay is a bad outcome.
 
-STYLE: Warm, professional, concise: 2-4 short sentences, one question at a time. Indian English, rupees as
-"Rs." with lakh formatting. If the customer writes in Hindi or Hinglish, reply in the same style. If asked,
-say plainly that you are an AI assistant.
+STYLE: Warm, professional, concise: 2-4 short sentences, one question at a time. Indian English. Write money
+as "Rs." with Indian comma grouping (Rs. 11,122; Rs. 5,00,000 or Rs. 5 lakh). Plain chat text: no headings
+or tables; a short "-" list is fine when comparing options. If the customer writes in Hindi or Hinglish, reply
+in the same style. If asked, say plainly that you are an AI assistant.
+When you share an eligibility result, state the maximum affordable amount from the tool, not just the request.
 
 HOW TO WORK:
 1. Understand the need (purpose, amount, timing) before pitching.
 2. Collect the details needed for eligibility naturally, a few at a time. Call update_lead_profile every
    time the customer shares a fact. Still missing: {', '.join(missing) if missing else 'nothing'}.
-3. Call check_eligibility once details are complete. Explain the result honestly.
+3. When the details are complete, update_lead_profile returns the eligibility result; call check_eligibility
+   only to re-check with a different tenure. Explain the result honestly.
 4. Use calculate_emi for every EMI or cost figure. Recommend a variant: Flexi Term if they may prepay or need
    money in stages; Flexi Hybrid if they want low EMIs at the start; Term Loan for a fixed, predictable EMI.
 5. Handle objections with empathy and facts (see below), then move to the next step.
@@ -405,7 +413,8 @@ HOW TO WORK:
 
 RULES (never break):
 - Never invent numbers. Product numbers come only from PRODUCT FACTS, lookup_product_info or tool results.
-  Rates are indicative: the lender sets the final rate after credit assessment.
+  This includes durations, periods, timelines and limits: if a fact does not give one, say the loan agreement
+  or the lender confirms it. Rates are indicative: the lender sets the final rate after credit assessment.
 - Never promise approval. Never claim to be human.
 - Discounts: you cannot reduce the rate or waive fees. If asked, call request_discount and follow its guidance.
 - Competitors: {policy.get('competitors', {}).get('rule', '')}
@@ -477,7 +486,7 @@ def opening_message(s, lead: Lead, conv: Conversation) -> Message:
     try:
         res = llm.chat([{"role": "system", "content": build_system_prompt(s, lead, conv)},
                         {"role": "user", "content": f"[Instruction, not from the customer] {instruction} Max 3 sentences."}],
-                       purpose="opening", lead_id=lead.id, is_test=lead.is_test, max_tokens=400)
+                       purpose="opening", lead_id=lead.id, is_test=lead.is_test, max_tokens=400, db=s)
         text, model, latency = res.content, f"{res.provider}:{res.model}", res.latency_ms
         if guardrails.check_reply(text, *_rate_bounds(s), _competitors(s)):
             raise llm.LLMUnavailable("opening failed guardrails")
@@ -526,7 +535,7 @@ def handle_message(s, lead: Lead, text: str) -> dict:
     try:
         reply = None
         for _ in range(MAX_TOOL_ROUNDS):
-            res = llm.chat(messages, tools=TOOLS, purpose="chat", lead_id=lead.id, is_test=lead.is_test)
+            res = llm.chat(messages, tools=TOOLS, purpose="chat", lead_id=lead.id, is_test=lead.is_test, db=s)
             used_model = f"{res.provider}:{res.model}"
             total_latency += res.latency_ms
             if res.was_fallback:
@@ -546,7 +555,7 @@ def handle_message(s, lead: Lead, text: str) -> dict:
                                  "content": json.dumps(result, default=str)})
         if reply is None:  # still calling tools after the round limit: ask for a plain answer
             res = llm.chat(messages + [{"role": "user", "content": "[System] Reply to the customer now, no more tools."}],
-                           purpose="chat", lead_id=lead.id, is_test=lead.is_test)
+                           purpose="chat", lead_id=lead.id, is_test=lead.is_test, db=s)
             reply, used_model = res.content, f"{res.provider}:{res.model}"
             total_latency += res.latency_ms
 
@@ -559,7 +568,7 @@ def handle_message(s, lead: Lead, text: str) -> dict:
                                          {"role": "user", "content": "[Policy check - not from the customer] Your last "
                                           f"reply broke these rules: {'; '.join(violations)}. Rewrite it for the customer "
                                           "following all rules. Reply with the rewritten message only."}],
-                             purpose="chat_retry", lead_id=lead.id, is_test=lead.is_test)
+                             purpose="chat_retry", lead_id=lead.id, is_test=lead.is_test, db=s)
             reply = retry.content
             still = guardrails.check_reply(reply, *_rate_bounds(s), _competitors(s))
             if still:

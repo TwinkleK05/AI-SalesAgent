@@ -43,7 +43,7 @@ def _last_summary(lead: Lead) -> tuple[str, list]:
     return c.summary, (c.analysis or {}).get("objections", [])
 
 
-def compose_message(lead: Lead, f: FollowUp) -> tuple[str, str]:
+def compose_message(s, lead: Lead, f: FollowUp) -> tuple[str, str]:
     link = f"{config.PUBLIC_BASE_URL}/chat/{lead.token}"
     summary, objections = _last_summary(lead)
     first = lead.name.split()[0]
@@ -57,7 +57,7 @@ Do not state any interest rate, fee or number. Do not promise approval or discou
 Reply with the message text only."""
     try:
         res = llm.chat([{"role": "user", "content": prompt}], tier="small", purpose="followup", temperature=0.5,
-                       max_tokens=250, lead_id=lead.id, is_test=lead.is_test)
+                       max_tokens=250, lead_id=lead.id, is_test=lead.is_test, db=s)
         text = res.content.strip().strip('"')
         if link not in text:
             text += f" {link}"
@@ -129,7 +129,7 @@ def run_followups(s, simulate_hours: float = 0) -> dict:
             report["to_human_queue"] += 1
             log_event(s, lead.id, "followup_to_human", reason=f.reason)
         else:
-            f.message, model = compose_message(lead, f)
+            f.message, model = compose_message(s, lead, f)
             f.status, f.sent_at = "sent", now
             report["sent"] += 1
             log_event(s, lead.id, "followup_sent", channel=f.channel, reason=f.reason, model=model)

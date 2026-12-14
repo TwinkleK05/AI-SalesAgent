@@ -41,10 +41,13 @@ GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
 # Main conversation model, a second Groq model (separate per-model quota), then Gemini.
+# Checked 2026-12-15 on the free tiers: each Groq model allows 100 requests/day and 8,000 tokens/minute;
+# llama-3.1-8b-instant and gemini-2.5-flash are no longer offered; gemini-flash-latest timed out.
 GROQ_MAIN_MODEL = os.getenv("GROQ_MAIN_MODEL", "openai/gpt-oss-120b")
 GROQ_BACKUP_MODEL = os.getenv("GROQ_BACKUP_MODEL", "openai/gpt-oss-20b")
-GROQ_SMALL_MODEL = os.getenv("GROQ_SMALL_MODEL", "llama-3.1-8b-instant")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+GROQ_SMALL_MODEL = os.getenv("GROQ_SMALL_MODEL", "qwen/qwen3.8-27b")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")      # ~1.5 s: fast enough as a live fallback
+GEMINI_JUDGE_MODEL = os.getenv("GEMINI_JUDGE_MODEL", "gemini-3.5-flash")  # ~9 s: slower, stronger, used for grading
 
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "25"))
 
@@ -54,7 +57,7 @@ LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "25"))
 PRICE_PER_M_TOKENS = {
     "openai/gpt-oss-120b": (0.15, 0.60),
     "openai/gpt-oss-20b": (0.075, 0.30),
-    "llama-3.1-8b-instant": (0.05, 0.08),
+    "qwen/qwen3.8-27b": (0.29, 0.59),
     "gemini": (0.30, 2.50),
 }
 

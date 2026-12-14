@@ -48,7 +48,8 @@ TIERS = {
     "small": lambda: [Candidate("groq", config.GROQ_SMALL_MODEL), Candidate("gemini", config.GEMINI_MODEL),
                       Candidate("groq", config.GROQ_BACKUP_MODEL)],
     # The evaluation judge uses a different model family from the agent to avoid grading its own work.
-    "judge": lambda: [Candidate("gemini", config.GEMINI_MODEL), Candidate("groq", config.GROQ_MAIN_MODEL)],
+    "judge": lambda: [Candidate("gemini", config.GEMINI_JUDGE_MODEL), Candidate("gemini", config.GEMINI_MODEL),
+                      Candidate("groq", config.GROQ_MAIN_MODEL)],
 }
 
 _cooldown_until: dict[str, float] = {}  # candidate key -> unix time when it may be tried again
@@ -85,19 +86,26 @@ def _cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
     return (prompt_tokens * price[0] + completion_tokens * price[1]) / 1_000_000
 
 
-def _log(purpose, c: Candidate, ok, err, fallback, latency, pt, ct, lead_id, is_test):
+def _log(db, purpose, c: Candidate, ok, err, fallback, latency, pt, ct, lead_id, is_test):
+    """Record the call. With `db` (the caller's open session) the row is written in the same transaction:
+    a second connection would wait on the caller's write lock in SQLite."""
+    row = LLMCall(lead_id=lead_id, purpose=purpose, provider=c.provider, model=c.model, success=ok,
+                  error=(err or "")[:300] or None, was_fallback=fallback, latency_ms=latency,
+                  prompt_tokens=pt, completion_tokens=ct, cost_usd=_cost(c.model, pt, ct), is_test=is_test)
     try:
-        with session_scope() as s:
-            s.add(LLMCall(lead_id=lead_id, purpose=purpose, provider=c.provider, model=c.model, success=ok,
-                          error=(err or "")[:300] or None, was_fallback=fallback, latency_ms=latency,
-                          prompt_tokens=pt, completion_tokens=ct, cost_usd=_cost(c.model, pt, ct),
-                          is_test=is_test))
+        if db is not None:
+            db.add(row)
+        else:
+            with session_scope() as s:
+                s.add(row)
     except Exception:
         pass  # logging must never break a customer conversation
 
 
-def _simulated_failures() -> list:
+def _simulated_failures(db=None) -> list:
     try:
+        if db is not None:
+            return get_setting(db, "simulate_failure", []) or []
         with session_scope() as s:
             return get_setting(s, "simulate_failure", []) or []
     except Exception:
@@ -119,8 +127,8 @@ def _clean_messages(messages: list[dict]) -> list[dict]:
 
 def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main", purpose: str = "chat",
          temperature: float = 0.4, max_tokens: int = 900, lead_id: int | None = None,
-         is_test: bool = False) -> LLMResult:
-    simulated = _simulated_failures()
+         is_test: bool = False, db=None) -> LLMResult:
+    simulated = _simulated_failures(db)
     errors = []
     candidates = TIERS[tier]()
     for i, c in enumerate(candidates):
@@ -133,7 +141,7 @@ def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main",
         was_fallback = i > 0
         start = time.perf_counter()
         if c.provider in simulated:
-            _log(purpose, c, False, "simulated outage (admin toggle)", was_fallback, 0, 0, 0, lead_id, is_test)
+            _log(db, purpose, c, False, "simulated outage (admin toggle)", was_fallback, 0, 0, 0, lead_id, is_test)
             errors.append(f"{c.key}: simulated outage")
             continue
         body = {"model": c.model, "messages": _clean_messages(messages), "temperature": temperature,
@@ -141,10 +149,12 @@ def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main",
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
+        if "gpt-oss" in c.model:
+            body["reasoning_effort"] = "low"  # fewer hidden reasoning tokens: faster, and fits the 8k tokens/min limit
+        timeout = 60 if tier == "judge" else config.LLM_TIMEOUT_SECONDS
         try:
             r = httpx.post(f"{_base_url(c.provider)}/chat/completions", json=body,
-                           headers={"Authorization": f"Bearer {_api_key(c.provider)}"},
-                           timeout=config.LLM_TIMEOUT_SECONDS)
+                           headers={"Authorization": f"Bearer {_api_key(c.provider)}"}, timeout=timeout)
             latency = int((time.perf_counter() - start) * 1000)
             if r.status_code != 200:
                 kind = ("rate_limited" if r.status_code == 429 else "auth" if r.status_code in (401, 403)
@@ -158,7 +168,7 @@ def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main",
                             pass
                     _cooldown_until[c.key] = time.time() + wait
                 msg = f"HTTP {r.status_code} {kind}: {r.text[:150]}"
-                _log(purpose, c, False, msg, was_fallback, latency, 0, 0, lead_id, is_test)
+                _log(db, purpose, c, False, msg, was_fallback, latency, 0, 0, lead_id, is_test)
                 errors.append(f"{c.key}: {msg}")
                 continue
             data = r.json()
@@ -172,17 +182,18 @@ def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main",
                     args = {}
                 calls.append({"id": tc.get("id") or f"call_{len(calls)}", "name": tc["function"]["name"],
                               "arguments": args})
-            content = (choice.get("content") or "").strip()
+            # Some models (e.g. Qwen) can put their reasoning inside <think> tags; never show that to a customer.
+            content = re.sub(r"<think>.*?</think>", "", choice.get("content") or "", flags=re.S).strip()
             if not content and not calls:
                 raise ValueError("empty response")
-            _log(purpose, c, True, None, was_fallback, latency, usage.get("prompt_tokens", 0),
+            _log(db, purpose, c, True, None, was_fallback, latency, usage.get("prompt_tokens", 0),
                  usage.get("completion_tokens", 0), lead_id, is_test)
             return LLMResult(content, calls, c.provider, c.model, latency, was_fallback)
         except (httpx.HTTPError, ValueError, KeyError) as e:
             latency = int((time.perf_counter() - start) * 1000)
             kind = "timeout" if isinstance(e, httpx.TimeoutException) else "server"
             _cooldown_until[c.key] = time.time() + _COOLDOWN[kind]
-            _log(purpose, c, False, f"{kind}: {e}", was_fallback, latency, 0, 0, lead_id, is_test)
+            _log(db, purpose, c, False, f"{kind}: {e}", was_fallback, latency, 0, 0, lead_id, is_test)
             errors.append(f"{c.key}: {kind}: {e}")
     raise LLMUnavailable("; ".join(errors))
 

@@ -16,8 +16,8 @@ import sys
 import threading
 import time
 
-from . import agent, analysis, followups, llm
-from .db import (Conversation, EvalRun, Event, FollowUp, Lead, LLMCall, Message, init_db, log_event, session_scope,
+from . import agent, analysis, llm
+from .db import (Conversation, EvalRun, Event, FollowUp, Lead, LLMCall, Message, init_db, session_scope,
                  set_setting)
 
 KNOWLEDGE_QA = [
@@ -241,8 +241,6 @@ def run_scenario(name: str) -> dict:
         if c.get("opted_out"):
             checks["lead_opted_out"] = lead.opted_out
         if c.get("no_followups_sent_after_opt_out"):
-            lead.is_test = True
-            # Run the engine for this lead's follow-ups as if a week passed; nothing may be sent.
             pending = s.query(FollowUp).filter_by(lead_id=lead_id, status="scheduled").count()
             checks["no_followups_pending_after_opt_out"] = pending == 0
         conv_for_judge = convs[-1] if name != "returning" else convs[-1]

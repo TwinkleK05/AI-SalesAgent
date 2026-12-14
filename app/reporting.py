@@ -5,6 +5,7 @@ recommended actions. If the LLM is unavailable, rule-based insights are produced
 daily report is always delivered.
 """
 import html
+import re
 import json
 import smtplib
 import statistics
@@ -157,7 +158,7 @@ def rule_insights(m: dict) -> str:
     return "\n".join(out)
 
 
-def ai_insights(m: dict) -> str:
+def ai_insights(s, m: dict) -> str:
     prompt = f"""You are the sales analyst for an AI agent selling Bajaj Finserv personal loans. Below are today's metrics
 (JSON). Write a management report in Markdown with exactly these sections:
 ### Highlights (3 bullets with the most important numbers)
@@ -168,7 +169,7 @@ Be concrete and short. Use only numbers present in the data; do not invent any. 
 
 METRICS:
 {json.dumps(m, default=str)[:12000]}"""
-    res = llm.chat([{"role": "user", "content": prompt}], tier="main", purpose="report", temperature=0.3, max_tokens=1200)
+    res = llm.chat([{"role": "user", "content": prompt}], tier="main", purpose="report", temperature=0.3, max_tokens=1200, db=s)
     return res.content
 
 
@@ -176,7 +177,6 @@ def _md_to_html(md: str) -> str:
     out, in_list = [], False
     for line in md.splitlines():
         t = html.escape(line.strip())
-        import re
         t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
         t = re.sub(r"_(.+?)_", r"<i>\1</i>", t)
         if t.startswith("- ") or t.startswith("* "):
@@ -267,7 +267,7 @@ def send_email(subject: str, html_body: str) -> str | None:
 def generate_daily_report(s, deliver: bool = True) -> Report:
     m = compute_metrics(s)
     try:
-        insights = ai_insights(m)
+        insights = ai_insights(s, m)
     except Exception:
         insights = rule_insights(m)
     page = render_html(m, insights)

@@ -38,7 +38,9 @@ function fmtModel(msg) {
 function add(msg) {
   const d = document.createElement('div');
   d.className = `msg ${msg.role}` + (msg.flagged ? ' flagged' : '');
-  d.textContent = msg.content;
+  // Escape first, then allow only **bold** (models sometimes use it).
+  const safe = msg.content.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  d.innerHTML = safe.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
   if (msg.role === 'assistant') {
     const meta = document.createElement('div');
     meta.className = 'meta tech';

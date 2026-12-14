@@ -37,7 +37,7 @@
     {
       "id": "variants",
       "title": "Loan variants",
-      "text": "Three variants: (1) Term Loan - fixed EMI of principal plus interest for the full tenure. (2) Flexi Term Loan (Dropline) - a sanctioned limit you can withdraw from and prepay into whenever you like; interest is charged only on the amount used, and the limit reduces over the tenure. (3) Flexi Hybrid Term Loan - like Flexi Term, but in the initial part of the tenure the EMI is interest-only, which keeps early EMIs low; principal plus interest EMIs follow later.",
+      "text": "Three variants: (1) Term Loan - fixed EMI of principal plus interest for the full tenure. (2) Flexi Term Loan (Dropline) - a sanctioned limit you can withdraw from and prepay into whenever you like; interest is charged only on the amount used, and the limit reduces over the tenure. (3) Flexi Hybrid Term Loan - like Flexi Term, but in the initial part of the tenure the EMI is interest-only, which keeps early EMIs low; principal plus interest EMIs follow later. The length of the interest-only period is set in the loan agreement (do not quote a number of months).",
       "source": "bajajfinserv.in 'All about Flexi Hybrid Term Loans' and 'Everything you need to know about Flexi Term Loans' (titles seen in search)",
       "verified": false
     },
