@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal Loan AI Assistant (demo)</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="banner">Demo project for an assignment. Not affiliated with Bajaj Finserv. All customer data is synthetic.</div>
+<div class="topbar"><div><div class="title">Personal Loans - AI Sales Assistant</div><div class="sub">Product: Bajaj Finserv Personal Loan (public information)</div></div>
+  <div class="spacer"></div><a href="/dashboard">Sales dashboard &rarr;</a></div>
+<div class="wrap grid2">
+  <div class="card">
+    <h2>Check your personal loan eligibility</h2>
+    <p class="muted small">Tell us a little about what you need. Our AI assistant will take it from there: it answers questions, checks eligibility, works out your EMI and helps you apply.</p>
+    <form id="f">
+      <div class="form-row"><div><label>Full name *</label><input name="name" required minlength="2"></div>
+        <div><label>Mobile</label><input name="phone" placeholder="+91 ..."></div></div>
+      <div class="form-row"><div><label>City</label><input name="city"></div>
+        <div><label>Loan amount (Rs.)</label><input name="loan_amount" type="number" min="10000" step="1000"></div></div>
+      <div class="form-row"><div><label>Purpose</label>
+        <select name="loan_purpose"><option value="">Select</option><option>wedding</option><option>medical emergency</option>
+          <option>home renovation</option><option>travel</option><option>debt consolidation</option><option>education</option><option>other</option></select></div>
+        <div><label>Preferred contact</label><select name="preferred_channel"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option><option value="call">Phone call</option></select></div></div>
+      <div class="form-row one"><label style="display:flex;gap:8px;align-items:flex-start;color:var(--text)"><input type="checkbox" name="consent" checked style="width:auto;margin-top:3px">
+        I agree to be contacted about this enquiry. I can opt out at any time.</label></div>
+      <div style="margin-top:14px"><button class="primary" type="submit">Start chat with the assistant</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h2>What this demo shows</h2>
+    <ul class="small" style="padding-left:18px">
+      <li>An AI agent that qualifies leads, recommends the right loan variant, handles objections and creates applications.</li>
+      <li>Exact EMI and eligibility maths through tools, not guesses; product facts from an editable knowledge base.</li>
+      <li>Guardrails: no unauthorised discounts, no promised approvals, no competitor numbers, instant opt-out.</li>
+      <li>Autonomous follow-ups with consent, quiet hours and stop rules.</li>
+      <li>Automatic Groq &rarr; Gemini failover; a daily AI-written management report.</li>
+    </ul>
+    <p class="small muted">Evaluators: the dashboard holds the leads, transcripts, follow-up outbox, reports, evaluations and failure-simulation controls.</p>
+  </div>
+</div>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target), body = {};
+  for (const [k, v] of fd.entries()) if (v !== '') body[k] = v;
+  body.consent = !!fd.get('consent');
+  if (body.loan_amount) body.loan_amount = parseInt(body.loan_amount);
+  const r = await fetch('/api/leads', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) { alert(data.detail ? JSON.stringify(data.detail) : 'Could not create lead'); return; }
+  location.href = data.chat_url;
+});
+</script>
+</body>
+</html>

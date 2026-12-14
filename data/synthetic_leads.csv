@@ -1,0 +1,31 @@
+name,phone,email,city,age,employment_type,monthly_income,loan_amount,loan_purpose,source,preferred_channel,language,consent
+Arjun Reddy,+91 9000000000,arjun.reddy@example.com,Pune,29,,55000,500000,buying a car,website,whatsapp,english,true
+Siddharth Singh,+91 9000000001,siddharth.singh@example.com,Kochi,,,,,travel,referral,email,hindi,true
+Mohammed Sharma,+91 9000000002,mohammed.sharma@example.com,Hyderabad,29,salaried,90000,1000000,medical emergency,referral,whatsapp,hindi,true
+Tanvi Menon,+91 9000000003,tanvi.menon@example.com,Jaipur,26,salaried,18000,3000000,education,campaign,whatsapp,english,true
+Vivaan Singh,+91 9000000004,vivaan.singh@example.com,Chandigarh,26,salaried,28000,,education,google_ads,whatsapp,hindi,true
+Siddharth Gupta,+91 9000000005,siddharth.gupta@example.com,Jaipur,31,salaried,250000,,debt consolidation,campaign,whatsapp,hindi,true
+Sunita Verma,+91 9000000006,sunita.verma@example.com,Kolkata,34,salaried,18000,1000000,travel,referral,sms,hinglish,true
+Rahul Gupta,+91 9000000007,rahul.gupta@example.com,Kochi,58,salaried,,,education,google_ads,whatsapp,hinglish,false
+Aditya Verma,+91 9000000008,aditya.verma@example.com,Nagpur,,salaried,,300000,buying a car,referral,email,hinglish,true
+Pooja Gupta,+91 9000000009,pooja.gupta@example.com,Nagpur,,salaried,28000,800000,buying a car,google_ads,sms,english,true
+Harish Gupta,+91 9000000010,harish.gupta@example.com,Chandigarh,,salaried,,200000,home renovation,partner_app,whatsapp,english,true
+Nisha Das,+91 9000000011,nisha.das@example.com,Bhopal,38,self_employed,18000,200000,travel,campaign,whatsapp,english,true
+Harish Pillai,+91 9000000012,harish.pillai@example.com,Bengaluru,,salaried,,300000,debt consolidation,campaign,email,hinglish,true
+Siddharth Mishra,+91 9000000013,siddharth.mishra@example.com,Indore,,salaried,55000,,medical emergency,google_ads,whatsapp,english,true
+Priya Sharma,+91 9000000014,priya.sharma@example.com,Mumbai,26,,,500000,travel,website,whatsapp,hindi,true
+Aditya Agarwal,+91 9000000015,aditya.agarwal@example.com,Pune,53,salaried,,,travel,referral,sms,english,true
+Ishaan Reddy,+91 9000000016,ishaan.reddy@example.com,Kolkata,47,,70000,1500000,wedding,referral,call,hindi,true
+Mohammed Reddy,+91 9000000017,mohammed.reddy@example.com,Jaipur,47,salaried,45000,500000,debt consolidation,referral,whatsapp,english,true
+Kavita Mishra,+91 9000000018,kavita.mishra@example.com,Delhi,31,salaried,18000,,business expansion,google_ads,sms,english,true
+Karan Kulkarni,+91 9000000019,karan.kulkarni@example.com,Bhopal,47,salaried,90000,,home renovation,google_ads,whatsapp,english,true
+Vivaan Rao,+91 9000000020,vivaan.rao@example.com,Mumbai,58,salaried,,100000,wedding,campaign,whatsapp,english,true
+Aditya Kaur,+91 9000000021,aditya.kaur@example.com,Delhi,58,salaried,,1500000,medical emergency,referral,call,hindi,true
+Zoya Gupta,+91 9000000022,zoya.gupta@example.com,Hyderabad,42,salaried,,500000,business expansion,partner_app,whatsapp,english,true
+Kavita Kaur,+91 9000000023,kavita.kaur@example.com,Jaipur,34,salaried,28000,500000,travel,partner_app,whatsapp,english,true
+Gurpreet Joshi,+91 9000000024,gurpreet.joshi@example.com,Bhopal,,salaried,180000,800000,medical emergency,website,call,english,true
+Deepak Joshi,+91 9000000025,deepak.joshi@example.com,Indore,,salaried,,,debt consolidation,website,whatsapp,hinglish,true
+Sunita Gupta,+91 9000000026,sunita.gupta@example.com,Nagpur,29,,18000,1000000,business expansion,campaign,call,hinglish,true
+Ritu Sharma,+91 9000000027,ritu.sharma@example.com,Jaipur,23,salaried,,300000,buying a car,google_ads,whatsapp,hindi,true
+Sneha Verma,+91 9000000028,sneha.verma@example.com,Indore,26,salaried,,,home renovation,google_ads,whatsapp,english,true
+Yash Chopra,+91 9000000029,yash.chopra@example.com,Nagpur,42,,,1000000,debt consolidation,google_ads,call,english,true

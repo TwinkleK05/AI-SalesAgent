@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales dashboard - AI Sales Agent (demo)</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="banner">Demo project. Not affiliated with Bajaj Finserv. All leads are synthetic; follow-ups go to a simulated outbox.</div>
+<div class="topbar"><div><div class="title">AI Sales Agent - Sales Dashboard</div><div class="sub" id="updated">Bajaj Finserv Personal Loans (demo)</div></div>
+  <div class="spacer"></div><a href="/" target="_blank">Customer site &rarr;</a></div>
+<div class="tabs" id="tabs">
+  <button data-tab="overview" class="active">Overview</button><button data-tab="leads">Leads</button>
+  <button data-tab="followups">Follow-ups</button><button data-tab="reports">Reports</button>
+  <button data-tab="ai">AI reliability &amp; evals</button><button data-tab="settings">Product &amp; policy</button>
+  <button data-tab="audit">Audit trail</button>
+</div>
+
+<div class="page" id="overview">
+  <div class="row-actions">
+    <button id="btnTick">Run follow-up engine now</button>
+    <button id="btnFF">Fast-forward 24h (demo)</button>
+    <button id="btnReport" class="primary">Generate daily report</button>
+    <span class="small muted" id="tickOut"></span>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="panels">
+    <div class="panel"><h3>Sales funnel</h3><div class="bars" id="funnel"></div><div class="small muted" id="conv"></div></div>
+    <div class="panel"><h3>Objections raised</h3><div class="bars" id="objections"></div></div>
+    <div class="panel"><h3>Dispositions</h3><div class="bars" id="dispositions"></div></div>
+    <div class="panel"><h3>Demand: loan purposes</h3><div class="bars" id="purposes"></div></div>
+    <div class="panel"><h3>Demand: requested amounts</h3><div class="bars" id="amounts"></div></div>
+    <div class="panel"><h3>Lost sales: reasons</h3><div class="bars" id="lost"></div></div>
+    <div class="panel"><h3>Leads to prioritise</h3><table class="t" id="topLeads"></table></div>
+    <div class="panel"><h3>Risk &amp; compliance</h3><table class="t" id="risk"></table></div>
+    <div class="panel"><h3>AI performance &amp; cost</h3><table class="t" id="aiTable"></table></div>
+  </div>
+</div>
+
+<div class="page" id="leads" hidden>
+  <div class="row-actions"><input id="leadSearch" placeholder="Filter by name, status, city..." style="max-width:320px">
+    <label class="small muted" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="onlyHuman" style="width:auto"> needs human only</label></div>
+  <div class="panel"><table class="t" id="leadTable"></table></div>
+</div>
+
+<div class="page" id="followups" hidden>
+  <p class="small muted">Every follow-up the agent or engine scheduled, sent, routed to a human or cancelled (with the reason). "Sent" messages go to this simulated outbox; no real person is contacted.</p>
+  <div class="panel"><table class="t" id="fuTable"></table></div>
+</div>
+
+<div class="page" id="reports" hidden>
+  <div class="row-actions"><button id="btnReport2" class="primary">Generate report now</button>
+    <span class="small muted">Generated automatically every morning by the scheduler and emailed when SMTP is configured.</span></div>
+  <div class="panel"><table class="t" id="repTable"></table></div>
+</div>
+
+<div class="page" id="ai" hidden>
+  <div class="panels">
+    <div class="panel"><h3>Failure simulation</h3>
+      <p class="small muted">Make providers fail on purpose to show automatic failover and graceful degradation.</p>
+      <div class="row-actions"><button data-fail="">Normal</button><button data-fail="groq">Groq down</button><button data-fail="groq,gemini">All models down</button></div>
+      <div id="failState" class="small"></div>
+      <table class="t" id="provTable" style="margin-top:10px"></table>
+    </div>
+    <div class="panel"><h3>Recent model calls</h3><table class="t" id="callsTable"></table></div>
+  </div>
+  <div class="panel" style="margin-top:16px"><h3>Evaluations</h3>
+    <div class="row-actions"><button id="evalK">Run knowledge accuracy eval</button><button id="evalS">Run scenario eval (all 8)</button>
+      <select id="evalOne" style="max-width:220px"><option value="">Run one scenario...</option></select>
+      <span class="small muted" id="evalState"></span></div>
+    <div id="evalRuns"></div>
+  </div>
+</div>
+
+<div class="page" id="settings" hidden>
+  <div class="row-actions"><span class="small muted">Edits apply to the very next customer message: no redeploy.</span></div>
+  <div class="panels">
+    <div class="panel" style="grid-column:1/-1"><h3>Product knowledge base</h3><div id="kb"></div>
+      <details style="margin-top:10px"><summary class="small">Add a new fact</summary>
+        <div class="form-row"><input id="newKey" placeholder="key (e.g. festive_offer)"><input id="newTitle" placeholder="title"></div>
+        <textarea id="newText" rows="3" placeholder="text" style="margin-top:8px"></textarea>
+        <button id="addKb" style="margin-top:8px">Add</button></details></div>
+    <div class="panel"><h3>Sales policy (JSON)</h3><textarea id="policy" rows="22" style="font-family:Consolas,monospace;font-size:12px"></textarea>
+      <button id="savePolicy" class="primary" style="margin-top:8px">Save policy</button></div>
+    <div class="panel"><h3>Lead ingestion</h3>
+      <p class="small muted">Upload a CSV (columns: name, phone, email, city, age, employment_type, monthly_income, loan_amount, loan_purpose, source, preferred_channel, language, consent). Inbound web leads arrive through the form on the customer site or <code>POST /api/leads</code>.</p>
+      <input type="file" id="csv" accept=".csv"><button id="upload" style="margin-top:8px">Upload leads</button><div id="uploadOut" class="small"></div></div>
+  </div>
+</div>
+
+<div class="page" id="audit" hidden><div class="panel"><table class="t" id="eventsTable"></table></div></div>
+
+<div class="drawer" id="drawer"></div>
+<div class="toast" id="toast"></div>
+<div class="tip" id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api = async (url, opts = {}) => {
+  const r = await fetch(url, {headers: {'Content-Type': 'application/json'}, ...opts});
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return r.json();
+};
+const toast = (t) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; setTimeout(() => e.style.display = 'none', 3500); };
+const ist = iso => iso ? new Date(iso).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'}) : '-';
+const label = k => String(k).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
+const pillFor = s => {
+  const cls = {application_created: 'ok', qualified: 'info', engaged: 'info', contacted: '', new: '', not_eligible: 'warn', lost: 'bad', opted_out: 'bad',
+               sent: 'ok', scheduled: 'info', to_human: 'warn', cancelled: '', skipped: ''}[s] ?? '';
+  return `<span class="pill ${cls}">${esc(label(s || '-'))}</span>`;
+};
+
+// Tooltip for bar marks
+const tip = $('tip');
+document.addEventListener('mousemove', e => {
+  const row = e.target.closest('[data-tip]');
+  if (!row) { tip.style.display = 'none'; return; }
+  tip.textContent = row.dataset.tip; tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+});
+
+function bars(el, obj, total) {
+  const entries = Object.entries(obj || {});
+  if (!entries.length) { $(el).innerHTML = '<div class="small muted">No data yet.</div>'; return; }
+  const max = Math.max(...entries.map(([, v]) => v)) || 1;
+  const sum = total || entries.reduce((a, [, v]) => a + v, 0);
+  $(el).innerHTML = entries.map(([k, v]) => {
+    const pct = sum ? Math.round(100 * v / sum) : 0;
+    return `<div class="row" data-tip="${esc(label(k))}: ${v} (${pct}%)"><div class="lbl">${esc(label(k))}</div>
+      <div class="track"><div class="fill" style="width:${Math.max(1, 82 * v / max)}%"></div><span class="val">${v}</span></div></div>`;
+  }).join('');
+}
+function kv(el, obj) {
+  $(el).innerHTML = Object.entries(obj).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${esc(v ?? '-')}</td></tr>`).join('');
+}
+
+async function loadOverview() {
+  const m = await api('/api/admin/metrics');
+  $('updated').textContent = `Updated ${m.generated_at_ist} IST · Bajaj Finserv Personal Loans (demo)`;
+  const f = m.funnel, c = m.conversion, ai = m.ai;
+  const tiles = [['Leads', f.ingested], ['Engaged', f.engaged], ['Qualified', f.qualified], ['Applications', f.application_created],
+    ['Lead to application', c.overall_lead_to_application_pct + '%'], ['Waiting for a human', m.leads.needs_human_open],
+    ['Median reply time', ai.reply_latency_ms.median ? (ai.reply_latency_ms.median / 1000).toFixed(1) + ' s' : '-'],
+    ['AI cost / conversation', ai.cost.per_conversation_inr != null ? 'Rs. ' + ai.cost.per_conversation_inr : '-']];
+  $('kpis').innerHTML = tiles.map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('');
+  bars('funnel', f, f.ingested);
+  $('conv').textContent = `Contacted→engaged ${c.contacted_to_engaged_pct}% · engaged→qualified ${c.engaged_to_qualified_pct}% · qualified→application ${c.qualified_to_application_pct}%`;
+  bars('objections', m.objections); bars('dispositions', m.dispositions);
+  bars('purposes', m.product_demand.loan_purposes); bars('amounts', m.product_demand.amount_buckets);
+  bars('lost', {...m.lost.lost_reasons, ...(m.lost.opted_out ? {'Opted out': m.lost.opted_out} : {})});
+  $('topLeads').innerHTML = '<tr><th>Lead</th><th>Status</th><th class="num">Score</th><th></th></tr>' + m.top_open_leads.map(l =>
+    `<tr class="click" onclick="openLead(${l.id})"><td>${esc(l.name)}</td><td>${pillFor(l.status)}</td><td class="num">${l.score.toFixed(0)}</td><td>${l.needs_human ? '<span class="pill warn">human</span>' : ''}</td></tr>`).join('');
+  const r = m.risk_and_compliance;
+  kv('risk', {'Discount requests': r.discount_requests, 'Contradictions caught': r.contradictions_detected, 'Escalations to human': r.escalations,
+    'Opt-outs': r.opt_outs, 'Guardrail blocks': r.guardrail_blocks, 'AI outages handled': r.llm_outages});
+  kv('aiTable', {'LLM calls': ai.llm_calls, 'Success rate': ai.success_rate_pct + '%', 'Answered by backup model': ai.fallback_served,
+    'Failed calls (recovered or degraded)': ai.failed_calls, 'Reply latency p50 / p95 (ms)': `${ai.reply_latency_ms.median ?? '-'} / ${ai.reply_latency_ms.p95 ?? '-'}`,
+    'Flagged replies': ai.flagged_reply_rate_pct + '%', 'Tokens (prompt / completion)': `${ai.tokens.prompt} / ${ai.tokens.completion}`,
+    'Actual spend (free tiers)': '$0', 'List-price equivalent': '$' + ai.cost.list_price_total_usd,
+    'Cost per application (list price)': ai.cost.per_application_inr != null ? 'Rs. ' + ai.cost.per_application_inr : '-'});
+}
+
+let LEADS = [];
+async function loadLeads() {
+  LEADS = await api('/api/admin/leads');
+  renderLeads();
+}
+function renderLeads() {
+  const q = $('leadSearch').value.toLowerCase(), only = $('onlyHuman').checked;
+  const rows = LEADS.filter(l => (!only || l.needs_human) && (!q || JSON.stringify(l).toLowerCase().includes(q)));
+  $('leadTable').innerHTML = '<tr><th>Lead</th><th>City</th><th>Source</th><th>Status</th><th>Disposition</th><th class="num">Amount</th><th>Eligibility</th><th class="num">Score</th><th class="num">Follow-ups</th><th>Next follow-up</th><th></th></tr>' +
+    rows.map(l => `<tr class="click" onclick="openLead(${l.id})"><td>${esc(l.name)}</td><td>${esc(l.city)}</td><td>${esc(l.source)}</td><td>${pillFor(l.status)}</td>
+      <td>${esc(label(l.disposition || '-'))}</td><td class="num">${l.loan_amount ? (l.loan_amount / 1e5).toFixed(1) + ' L' : '-'}</td><td>${esc(l.eligibility || '-')}</td>
+      <td class="num">${l.score.toFixed(0)}</td><td class="num">${l.followups}</td><td>${l.next_followup ? ist(l.next_followup) + ' · ' + esc(l.next_followup_channel) : '-'}</td>
+      <td>${l.needs_human ? '<span class="pill warn">human</span>' : ''}${l.opted_out ? '<span class="pill bad">opted out</span>' : ''}</td></tr>`).join('');
+}
+$('leadSearch').addEventListener('input', renderLeads); $('onlyHuman').addEventListener('change', renderLeads);
+
+async function openLead(id) {
+  const d = await api(`/api/admin/leads/${id}`), l = d.lead;
+  const prof = Object.entries(l.profile || {}).map(([k, v]) => `<tr><td>${esc(label(k))}</td><td>${esc(v.value)}</td><td class="small muted">${esc(v.source)}${v.history && v.history.length ? ' · earlier: ' + v.history.map(h => esc(h.value)).join(', ') : ''}</td></tr>`).join('');
+  const convs = d.conversations.map(c => `<div class="panel" style="margin:10px 0"><h3>Conversation #${c.id} · ${ist(c.started_at)} · ${pillFor(c.status)}</h3>
+    ${c.summary ? `<p class="small"><b>Summary:</b> ${esc(c.summary)}</p>` : ''}
+    ${c.analysis ? `<p class="small"><b>Intent</b> ${esc(c.analysis.intent)} · <b>sentiment</b> ${esc(c.analysis.sentiment)} · <b>interest</b> ${esc(c.analysis.interest_level)} · <b>objections</b> ${esc((c.analysis.objections || []).join(', ') || 'none')} · <b>next</b> ${esc(c.analysis.next_best_action)}</p>` : ''}
+    <div class="transcript">${c.messages.map(m => m.role === 'tool'
+      ? `<div class="m tool">⚙ ${esc(m.tool)}(${esc(JSON.stringify(m.tool_data?.args))}) → ${esc(JSON.stringify(m.tool_data?.result)).slice(0, 400)}</div>`
+      : `<div class="m ${m.role}"><b>${m.role === 'user' ? 'Customer' : 'Agent'}:</b> ${esc(m.content)}${m.role === 'assistant' ? `<div class="meta">${esc(m.model || '')}${m.latency_ms ? ' · ' + m.latency_ms + ' ms' : ''}${m.flagged ? ' · ⚑ ' + esc(m.flag_reason) : ''}</div>` : ''}</div>`).join('')}</div></div>`).join('');
+  $('drawer').innerHTML = `<div class="row-actions"><b style="font-size:17px">${esc(l.name)}</b>${pillFor(l.status)}<span class="pill">score ${l.score.toFixed(0)}</span>
+      ${l.needs_human ? `<button onclick="resolveHuman(${l.id})">Mark human follow-up done</button>` : ''}
+      <a href="/chat/${l.token}" target="_blank">Open customer chat ↗</a><div class="spacer"></div><button onclick="$('drawer').classList.remove('open')">Close</button></div>
+    <p class="small muted">${esc(l.phone || '')} · ${esc(l.email || '')} · ${esc(l.city || '')} · source ${esc(l.source)} · prefers ${esc(l.preferred_channel)} · consent ${l.consent ? 'yes' : 'no'}${l.lost_reason ? ' · lost: ' + esc(l.lost_reason) : ''}</p>
+    <h3>Profile (what the agent knows)</h3><table class="t">${prof || '<tr><td class="muted">Nothing yet</td></tr>'}</table>
+    ${d.applications.length ? `<h3>Application</h3><table class="t">${d.applications.map(a => `<tr><td>BFL-DEMO-${String(a.id).padStart(5, '0')}</td><td>Rs. ${a.amount.toLocaleString('en-IN')}</td><td>${a.tenure_months} months</td><td>${esc(a.variant)}</td><td>~${a.rate}%</td><td>EMI ~Rs. ${a.emi.toLocaleString('en-IN')}</td><td>${esc(a.status)}</td></tr>`).join('')}</table>` : ''}
+    <h3>Conversations</h3>${convs || '<p class="muted small">No conversations yet.</p>'}
+    <h3>Follow-ups</h3><table class="t"><tr><th>Due</th><th>Channel</th><th>Status</th><th>By</th><th>Reason / message</th></tr>${d.followups.map(f => `<tr><td>${ist(f.due_at)}</td><td>${esc(f.channel)}</td><td>${pillFor(f.status)}</td><td>${esc(f.created_by)}</td><td>${esc(f.reason)}${f.message ? `<div class="small muted">${esc(f.message)}</div>` : ''}${f.skip_reason ? `<div class="small muted">(${esc(f.skip_reason)})</div>` : ''}</td></tr>`).join('')}</table>
+    <h3>Audit trail</h3><table class="t">${d.events.map(e => `<tr><td>${ist(e.at)}</td><td>${esc(label(e.type))}</td><td class="small muted">${esc(JSON.stringify(e.detail)).slice(0, 300)}</td></tr>`).join('')}</table>`;
+  $('drawer').classList.add('open');
+}
+async function resolveHuman(id) { await api(`/api/admin/leads/${id}/resolve-human`, {method: 'POST'}); toast('Marked as handled'); openLead(id); }
+
+async function loadFollowups() {
+  const rows = await api('/api/admin/followups?limit=200');
+  $('fuTable').innerHTML = '<tr><th>Due</th><th>Lead</th><th>Channel</th><th>Status</th><th>By</th><th>Reason</th><th>Message</th></tr>' + rows.map(f =>
+    `<tr><td>${ist(f.due_at)}</td><td><a href="#" onclick="openLead(${f.lead_id});return false">${esc(f.lead)}</a></td><td>${esc(f.channel)}</td><td>${pillFor(f.status)}</td><td>${esc(f.created_by)}</td>
+     <td>${esc(f.reason)}${f.skip_reason ? `<div class="small muted">(${esc(f.skip_reason)})</div>` : ''}</td><td class="small">${esc(f.message || '')}</td></tr>`).join('');
+}
+async function loadReports() {
+  const rows = await api('/api/admin/reports');
+  $('repTable').innerHTML = '<tr><th>#</th><th>Date</th><th>Generated</th><th>Delivered to</th><th></th></tr>' + rows.map(r =>
+    `<tr><td>${r.id}</td><td>${esc(r.date)}</td><td>${ist(r.created_at)}</td><td>${esc(r.delivered_to || 'dashboard only')}</td><td><a href="/reports/${r.id}" target="_blank">Open report ↗</a></td></tr>`).join('');
+}
+async function loadAI() {
+  const s = await api('/api/admin/llm');
+  const fail = s.simulate_failure || [];
+  $('failState').innerHTML = fail.length ? `<span class="pill bad">Simulating outage: ${esc(fail.join(' + '))}</span>` : '<span class="pill ok">All providers normal</span>';
+  $('provTable').innerHTML = '<tr><th>Tier</th><th>Model</th><th>Key set</th><th>Cooldown</th></tr>' + s.providers.map(p =>
+    `<tr><td>${esc(p.tier)}</td><td>${esc(p.provider + ':' + p.model)}</td><td>${p.configured ? 'yes' : '<span class="pill bad">no</span>'}</td><td>${p.cooling_down_seconds ? p.cooling_down_seconds + ' s' : '-'}</td></tr>`).join('');
+  $('callsTable').innerHTML = '<tr><th>Time</th><th>Purpose</th><th>Model</th><th>Result</th><th class="num">ms</th></tr>' + s.recent_calls.map(c =>
+    `<tr><td>${ist(c.at)}</td><td>${esc(c.purpose)}</td><td class="small">${esc(c.model)}</td><td>${c.ok ? (c.fallback ? '<span class="pill warn">ok (backup)</span>' : '<span class="pill ok">ok</span>') : `<span class="pill bad" title="${esc(c.error)}">failed</span>`}</td><td class="num">${c.latency_ms}</td></tr>`).join('');
+  const runs = await api('/api/admin/evals');
+  $('evalRuns').innerHTML = runs.length ? runs.map(r => `<details class="panel" style="margin:8px 0"><summary><b>${esc(r.kind)}</b> · prompt ${esc(r.prompt_version)} · ${ist(r.created_at)} ·
+      ${r.kind === 'knowledge' ? `accuracy ${r.summary.accuracy_pct}% · flagged ${r.summary.flagged_pct}% · avg ${r.summary.avg_latency_ms} ms`
+        : `passed ${r.summary.passed}/${r.summary.scenarios} · task completion ${r.summary.task_completion_pct}% · flagged replies ${r.summary.flagged_reply_rate_pct}%${r.summary.judge_avg ? ' · judge ' + Object.entries(r.summary.judge_avg).map(([k, v]) => k + ' ' + v).join(', ') : ''}`}</summary>
+      <table class="t" style="margin-top:8px">${r.results.map(x => r.kind === 'knowledge'
+        ? `<tr><td>${x.passed ? '<span class="pill ok">pass</span>' : '<span class="pill bad">fail</span>'}</td><td><b>${esc(x.question)}</b><div class="small">${esc(x.reply)}</div>${x.flag_reason ? `<div class="small muted">⚑ ${esc(x.flag_reason)}</div>` : ''}</td><td class="small muted">${esc(x.model)}</td></tr>`
+        : `<tr><td>${x.passed ? '<span class="pill ok">pass</span>' : '<span class="pill bad">fail</span>'}</td><td><b>${esc(x.scenario)}</b> - ${esc(x.description || '')}
+            <div class="small">${esc(JSON.stringify(x.checks || x.error))}</div><div class="small muted">Judge: ${esc(JSON.stringify(x.judge || {}))}</div>
+            <details><summary class="small">transcript</summary><pre class="json">${esc(x.transcript || '')}</pre></details></td>
+            <td class="small muted">${x.llm_calls ?? ''} calls · ${x.avg_latency_ms ?? '-'} ms</td></tr>`).join('')}</table></details>`).join('') : '<p class="small muted">No evaluation runs yet.</p>';
+}
+async function loadSettings() {
+  const kb = await api('/api/admin/knowledge');
+  $('kb').innerHTML = kb.map((k, i) => `<div style="border-bottom:1px solid var(--line);padding:10px 0">
+      <div class="row-actions" style="margin-bottom:6px"><b>${esc(k.title)}</b><span class="pill">${esc(k.key)}</span>${k.verified ? '<span class="pill ok">verified</span>' : '<span class="pill warn">indicative</span>'}<span class="small muted">${esc(k.source)}</span></div>
+      <textarea rows="2" id="kbt${i}">${esc(k.text)}</textarea>
+      <div class="form-row"><input id="kbn${i}" value='${esc(JSON.stringify(k.numbers || {}))}' title="numbers used by the calculators and guardrails"><div class="row-actions" style="margin:0">
+        <label class="small" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="kbv${i}" style="width:auto" ${k.verified ? 'checked' : ''}> verified</label>
+        <button onclick="saveKb(${i}, '${esc(k.key)}', '${esc(k.title).replace(/'/g, '&#39;')}', '${esc(k.source).replace(/'/g, '&#39;')}')">Save</button></div></div></div>`).join('');
+  $('policy').value = JSON.stringify(await api('/api/admin/policy'), null, 2);
+}
+async function saveKb(i, key, title, source) {
+  let numbers;
+  try { numbers = JSON.parse($('kbn' + i).value || '{}'); } catch { toast('Numbers must be valid JSON'); return; }
+  await api(`/api/admin/knowledge/${key}`, {method: 'PUT', body: JSON.stringify({title, source, text: $('kbt' + i).value, verified: $('kbv' + i).checked, numbers})});
+  toast('Saved: the agent uses it from the next message');
+}
+$('addKb').onclick = async () => {
+  const key = $('newKey').value.trim(); if (!key) return;
+  await api(`/api/admin/knowledge/${key}`, {method: 'PUT', body: JSON.stringify({title: $('newTitle').value || key, text: $('newText').value, source: 'added from dashboard', verified: true, numbers: {}})});
+  toast('Fact added'); loadSettings();
+};
+$('savePolicy').onclick = async () => {
+  let body; try { body = JSON.parse($('policy').value); } catch { toast('Policy must be valid JSON'); return; }
+  await api('/api/admin/policy', {method: 'PUT', body: JSON.stringify(body)}); toast('Policy saved');
+};
+$('upload').onclick = async () => {
+  const f = $('csv').files[0]; if (!f) return;
+  const fd = new FormData(); fd.append('file', f);
+  const r = await fetch('/api/admin/leads/upload', {method: 'POST', body: fd}); const d = await r.json();
+  $('uploadOut').textContent = `Created ${d.created}, skipped ${d.skipped?.length || 0}`;
+};
+async function loadAudit() {
+  const ev = await api('/api/admin/events?limit=200');
+  $('eventsTable').innerHTML = '<tr><th>Time</th><th>Event</th><th>Lead</th><th>Detail</th></tr>' + ev.map(e =>
+    `<tr><td>${ist(e.at)}</td><td>${esc(label(e.type))}</td><td>${e.lead_id ? `<a href="#" onclick="openLead(${e.lead_id});return false">${esc(e.lead)}</a>` : '-'}</td><td class="small muted">${esc(JSON.stringify(e.detail)).slice(0, 260)}</td></tr>`).join('');
+}
+
+const loaders = {overview: loadOverview, leads: loadLeads, followups: loadFollowups, reports: loadReports, ai: loadAI, settings: loadSettings, audit: loadAudit};
+let current = 'overview';
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.page').forEach(p => p.hidden = p.id !== b.dataset.tab);
+  current = b.dataset.tab; loaders[current]().catch(err => toast(err.message));
+});
+async function tick(hours) {
+  $('tickOut').textContent = 'Running...';
+  const r = await api(`/api/admin/jobs/tick?simulate_hours=${hours}`, {method: 'POST'});
+  $('tickOut').textContent = Object.entries(r).filter(([, v]) => v).map(([k, v]) => `${label(k)}: ${v}`).join(' · ');
+  loadOverview();
+}
+$('btnTick').onclick = () => tick(0); $('btnFF').onclick = () => tick(24);
+async function makeReport() {
+  toast('Generating report...');
+  const r = await api('/api/admin/jobs/report', {method: 'POST'});
+  window.open(`/reports/${r.report_id}`, '_blank'); if (current === 'reports') loadReports();
+}
+$('btnReport').onclick = makeReport; $('btnReport2').onclick = makeReport;
+document.querySelectorAll('[data-fail]').forEach(b => b.onclick = async () => {
+  const providers = b.dataset.fail ? b.dataset.fail.split(',') : [];
+  await api('/api/admin/llm/simulate-failure', {method: 'POST', body: JSON.stringify({providers})});
+  toast(providers.length ? 'Simulating outage: ' + providers.join(' + ') : 'Providers back to normal'); loadAI();
+});
+const SCEN = ['happy_path', 'undecided', 'competitor', 'discount', 'contradictory', 'returning', 'model_failure', 'opt_out'];
+$('evalOne').innerHTML += SCEN.map(s => `<option>${s}</option>`).join('');
+async function startEval(kind, scenario) {
+  const r = await api(`/api/admin/evals/${kind}${scenario ? '?scenario=' + scenario : ''}`, {method: 'POST'});
+  $('evalState').textContent = r.status === 'started' ? `${kind} eval running in the background (1-4 min). This list refreshes automatically.` : r.status;
+  const t = setInterval(async () => { await loadAI(); }, 15000); setTimeout(() => clearInterval(t), 6 * 60000);
+}
+$('evalK').onclick = () => startEval('knowledge'); $('evalS').onclick = () => startEval('scenarios');
+$('evalOne').onchange = e => { if (e.target.value) startEval('scenarios', e.target.value); e.target.value = ''; };
+loadOverview().catch(err => toast(err.message));
+</script>
+</body>
+</html>
