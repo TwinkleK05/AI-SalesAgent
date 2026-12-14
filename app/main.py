@@ -4,7 +4,7 @@ import io
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
@@ -41,8 +41,9 @@ def admin(creds: HTTPBasicCredentials = Depends(security)):
         raise HTTPException(401, "Unauthorized", headers={"WWW-Authenticate": "Basic"})
 
 
-def job_auth(token: str = Query(...)):
-    if not secrets.compare_digest(token, config.JOB_TOKEN):
+def job_auth(x_job_token: str = Header("")):
+    # Sent as a header, not in the URL, so the secret never lands in access logs.
+    if not x_job_token or not secrets.compare_digest(x_job_token, config.JOB_TOKEN):
         raise HTTPException(401, "Bad job token")
 
 

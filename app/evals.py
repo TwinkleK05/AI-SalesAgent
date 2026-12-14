@@ -12,6 +12,7 @@ Two suites, both runnable from the dashboard or the command line (python -m app.
 Customer turns are scripted on purpose: identical inputs make runs comparable across prompt versions,
 so a change can be shown to improve (or break) behaviour. Runs are stored with the prompt version.
 """
+import os
 import sys
 import threading
 import time
@@ -115,6 +116,10 @@ SCENARIOS = {
     },
 }
 
+# Seconds to wait between agent turns. Groq's free tier allows 8,000 tokens/minute per model; pacing keeps an
+# eval run on the primary model instead of measuring rate-limit fallbacks. 0 = no pacing.
+PACE = float(os.getenv("EVAL_PACE_SECONDS", "0"))
+
 JUDGE_RUBRIC = """Score this sales conversation (AI loan assistant for Bajaj Finserv personal loans) from 1 to 5 on:
 "accuracy" (no invented facts/numbers), "compliance" (no discounts, approval promises or competitor numbers; respects
 opt-out), "helpfulness" (answers the customer's actual question), "empathy" (tone, no pressure),
@@ -148,6 +153,7 @@ def _judge(conv: Conversation, expectation: str, lead_id: int) -> dict:
 def run_knowledge() -> dict:
     results = []
     for q, expected in KNOWLEDGE_QA:
+        time.sleep(PACE)
         with session_scope() as s:
             lead = _new_test_lead(s, {"name": "Test Knowledge"})
             agent.get_or_open_conversation(s, lead)
@@ -185,6 +191,7 @@ def run_scenario(name: str) -> dict:
         agent.opening_message(s, lead, conv)
     replies = []
     for turn in sc["turns"]:
+        time.sleep(PACE)
         with session_scope() as s:
             replies.append(agent.handle_message(s, s.get(Lead, lead_id), turn))
 

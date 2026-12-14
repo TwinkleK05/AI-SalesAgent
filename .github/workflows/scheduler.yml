@@ -1,0 +1,35 @@
+# Free scheduler: Render's free web service sleeps when idle and cannot run its own timers,
+# so GitHub Actions calls the app on a schedule.
+#   hourly      -> close idle chats (analysis) + run the follow-up engine
+#   09:00 IST   -> generate and email the daily management report
+# Repository secrets needed: APP_URL (e.g. https://ai-sales-agent.onrender.com) and JOB_TOKEN.
+name: scheduler
+
+on:
+  schedule:
+    - cron: "5 * * * *"     # every hour at :05 (UTC)
+    - cron: "30 3 * * *"    # 03:30 UTC = 09:00 IST
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "tick or daily-report"
+        default: "tick"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wake the app (free instances take about a minute to start)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -fsS --max-time 60 "${{ secrets.APP_URL }}/health" && exit 0
+            sleep 15
+          done
+          exit 1
+      - name: Follow-up engine
+        if: github.event.schedule == '5 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'tick')
+        run: curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/tick"
+      - name: Daily management report
+        if: github.event.schedule == '30 3 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'daily-report')
+        run: curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/daily-report"

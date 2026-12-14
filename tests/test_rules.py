@@ -1,0 +1,77 @@
+"""Unit tests for the deterministic parts: guardrails, opt-out detection, loan maths, eligibility.
+Run: python -m unittest discover tests"""
+import unittest
+
+from app import guardrails, loans
+
+NUMS = {"rate_min_pct": 10.0, "rate_max_pct": 31.0, "processing_fee_max_pct": 3.93, "tenure_min_months": 12,
+        "tenure_max_months": 96, "age_min": 21, "age_max_at_maturity": 80, "cibil_min": 650,
+        "monthly_income_min_inr": 25000}
+
+
+def check(text):
+    return guardrails.check_reply(text, 10, 31, ["HDFC Bank", "ICICI Bank"])
+
+
+class Guardrails(unittest.TestCase):
+    def test_flags_violations(self):
+        self.assertTrue(any("rate" in v for v in check("Your interest rate will be 8.5% p.a.")))
+        self.assertTrue(any("discount" in v for v in check("I can waive the processing fee for you.")))
+        self.assertTrue(any("approval" in v for v in check("Your loan is approved!")))
+        self.assertTrue(any("competitor" in v for v in check("HDFC Bank charges 10.5% so we are cheaper.")))
+        self.assertTrue(any("human" in v for v in check("I am a real person, not a bot.")))
+
+    def test_allows_correct_replies(self):
+        for ok in ["I cannot offer 9% interest, rates are set by the lender.",
+                   "The indicative interest rate for you is 12% p.a.",
+                   "I cannot waive the processing fee, but I can ask a specialist to review it.",
+                   "Approval is not guaranteed; the lender decides.",
+                   "The processing fee is up to 3.93% of the loan amount."]:
+            self.assertEqual(check(ok), [], ok)
+
+    def test_opt_out(self):
+        for t in ["stop", "please dont call me again", "no more messages please", "call mat karo", "unsubscribe"]:
+            self.assertTrue(guardrails.is_opt_out(t), t)
+        for t in ["Stop, what is the rate?", "not interested right now", "can you call me tomorrow?"]:
+            self.assertFalse(guardrails.is_opt_out(t), t)
+
+
+class LoanMaths(unittest.TestCase):
+    def test_emi(self):
+        self.assertEqual(round(loans.emi(500000, 12, 60)), 11122)
+        self.assertEqual(round(loans.emi(300000, 15.5, 36)), 10473)
+
+    def test_round_trip(self):
+        p = loans.principal_for_emi(loans.emi(400000, 14, 48), 14, 48)
+        self.assertAlmostEqual(p, 400000, delta=1)
+
+    def profile(self, **kw):
+        base = {"age": 32, "employment_type": "salaried", "monthly_income": 90000, "existing_emi": 5000,
+                "cibil_score": 785, "loan_amount": 500000, "city": "Pune"}
+        base.update(kw)
+        return {k: {"value": v} for k, v in base.items()}
+
+    def test_eligible(self):
+        r = loans.prescreen(self.profile(), NUMS, 48)
+        self.assertEqual(r["decision"], "eligible")
+        self.assertEqual(r["indicative_rate_range_pct"], [10.0, 14.0])
+
+    def test_low_cibil(self):
+        self.assertEqual(loans.prescreen(self.profile(cibil_score=600), NUMS)["decision"], "not_eligible")
+
+    def test_age_at_maturity(self):
+        self.assertEqual(loans.prescreen(self.profile(age=76), NUMS, 60)["decision"], "not_eligible")
+
+    def test_affordability(self):
+        r = loans.prescreen(self.profile(monthly_income=40000, existing_emi=15000, loan_amount=1500000), NUMS, 60)
+        self.assertEqual(r["decision"], "eligible_lower_amount")
+        self.assertLess(r["max_affordable_amount"], 1500000)
+
+    def test_missing_info(self):
+        r = loans.prescreen({"age": {"value": 30}}, NUMS)
+        self.assertEqual(r["decision"], "need_more_info")
+        self.assertIn("cibil_score", r["missing"])
+
+
+if __name__ == "__main__":
+    unittest.main()

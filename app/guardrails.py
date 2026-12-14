@@ -40,7 +40,8 @@ def check_reply(reply: str, rate_min: float, rate_max: float, competitors: list[
         negated = bool(_NEGATION.search(low))
 
         # 1. Interest rates outside the published range (a typical hallucination or an improper "deal").
-        for m in re.finditer(r"(\d{1,2}(?:\.\d{1,2})?)\s*%", sent):
+        #    Skipped in negated sentences: "I can't offer 9%" is a refusal, not an offer.
+        for m in ([] if negated else re.finditer(r"(\d{1,2}(?:\.\d{1,2})?)\s*%", sent)):
             window = low[max(0, m.start() - 45): m.start()]
             if re.search(r"rate|interest|roi|p\.a|per annum", window) and not re.search(
                     r"fee|charge|prepay|foreclos|income|emi|gst|tax|cibil|maintenance", window):

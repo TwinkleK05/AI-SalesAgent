@@ -1,0 +1,30 @@
+# Render blueprint (free web service). Secrets are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: ai-sales-agent
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL        # Neon connection string
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: JOB_TOKEN           # same value as the GitHub Actions secret
+        sync: false
+      - key: PUBLIC_BASE_URL     # e.g. https://ai-sales-agent.onrender.com
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: REPORT_RECIPIENTS
+        sync: false
