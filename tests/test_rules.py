@@ -75,5 +75,17 @@ class LoanMaths(unittest.TestCase):
         self.assertIn("cibil_score", r["missing"])
 
 
+class QuietHours(unittest.TestCase):
+    def test_moves_out_of_quiet_hours(self):
+        from datetime import datetime
+        from app.agent import _next_allowed_time
+        # 22:30 IST (17:00 UTC) -> next day 09:30 IST (04:00 UTC)
+        self.assertEqual(_next_allowed_time(datetime(2026, 12, 15, 17, 0)), datetime(2026, 12, 16, 4, 0))
+        # 06:00 IST (00:30 UTC) -> same day 09:30 IST
+        self.assertEqual(_next_allowed_time(datetime(2026, 12, 15, 0, 30)), datetime(2026, 12, 15, 4, 0))
+        # 14:00 IST stays
+        self.assertEqual(_next_allowed_time(datetime(2026, 12, 15, 8, 30)), datetime(2026, 12, 15, 8, 30))
+
+
 if __name__ == "__main__":
     unittest.main()

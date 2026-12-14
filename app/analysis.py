@@ -137,7 +137,7 @@ def close_and_analyse(s, conv: Conversation) -> dict:
             and lead.consent):
         from .agent import _next_allowed_time
         hours = max(2, min(int(a["followup_in_hours"]), 24 * 14))
-        s.add(FollowUp(lead_id=lead.id, due_at=_next_allowed_time(utcnow() + timedelta(hours=hours)),
+        s.add(FollowUp(lead_id=lead.id, due_at=_next_allowed_time(utcnow() + timedelta(hours=hours), s),
                        channel=a.get("followup_channel") or lead.preferred_channel or "whatsapp", created_by="engine",
                        reason=a.get("next_best_action") or "Continue the conversation"))
     log_event(s, lead.id, "conversation_analysed", disposition=a["disposition"], score=lead.score, source=a["source"])

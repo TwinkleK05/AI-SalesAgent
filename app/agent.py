@@ -86,7 +86,7 @@ TOOLS = [
         "name": "schedule_callback",
         "description": "Schedule a follow-up at a time the customer chose (or agreed to).",
         "parameters": {"type": "object", "properties": {
-            "datetime_ist": {"type": "string", "description": "'YYYY-MM-DD HH:MM' in IST, between 09:00 and 21:00"},
+            "datetime_ist": {"type": "string", "description": "'YYYY-MM-DD HH:MM' in IST, outside quiet hours (normally 09:00-21:00)"},
             "channel": {"type": "string", "enum": ["call", "whatsapp", "sms", "email", "chat"]},
             "reason": {"type": "string", "description": "What to discuss, so the next interaction has context"},
             "customer_explicitly_asked": {"type": "boolean"}},
@@ -257,7 +257,7 @@ def tool_create_application(s, lead: Lead, amount: int, tenure_months: int, vari
     s.flush()
     lead.status = "application_created"
     lead.disposition = "application_created"
-    due = _next_allowed_time(utcnow() + timedelta(hours=24))
+    due = _next_allowed_time(utcnow() + timedelta(hours=24), s)
     s.add(FollowUp(lead_id=lead.id, due_at=due, channel=lead.preferred_channel or "whatsapp", created_by="agent",
                    reason=f"Document reminder for application BFL-DEMO-{app_row.id:05d}"))
     log_event(s, lead.id, "application_created", application_id=app_row.id, amount=int(amount),
@@ -268,13 +268,28 @@ def tool_create_application(s, lead: Lead, amount: int, tenure_months: int, vari
                           "reminder is scheduled for tomorrow. Final approval is by the lender after verification."}
 
 
-def _next_allowed_time(dt_utc: datetime) -> datetime:
-    """Move a UTC time out of quiet hours (21:00-09:00 IST) to the next 09:30 IST."""
+def contact_window(s) -> tuple[int, int]:
+    """Hours (IST) when customers may be contacted, from the sales policy's quiet hours. Default 09:00-21:00."""
+    q = (get_setting(s, "sales_policy", {}) or {}).get("compliance", {}).get("quiet_hours_ist", {}) if s else {}
+    try:
+        return int(str(q.get("end", "09:00"))[:2]), int(str(q.get("start", "21:00"))[:2])
+    except ValueError:
+        return 9, 21
+
+
+def in_contact_window(s, ist_dt: datetime) -> bool:
+    start, end = contact_window(s)
+    return start <= ist_dt.hour < end
+
+
+def _next_allowed_time(dt_utc: datetime, s=None) -> datetime:
+    """Move a UTC time out of quiet hours to 30 minutes after the contact window opens."""
+    start, end = contact_window(s)
     ist = dt_utc.replace(tzinfo=timezone.utc).astimezone(IST)
-    if ist.hour >= 21:
-        ist = (ist + timedelta(days=1)).replace(hour=9, minute=30, second=0, microsecond=0)
-    elif ist.hour < 9:
-        ist = ist.replace(hour=9, minute=30, second=0, microsecond=0)
+    if ist.hour >= end:
+        ist = (ist + timedelta(days=1)).replace(hour=start, minute=30, second=0, microsecond=0)
+    elif ist.hour < start:
+        ist = ist.replace(hour=start, minute=30, second=0, microsecond=0)
     return ist.astimezone(timezone.utc).replace(tzinfo=None)
 
 
@@ -286,8 +301,10 @@ def tool_schedule_callback(s, lead: Lead, datetime_ist: str, channel: str, reaso
         return {"error": "Use the format 'YYYY-MM-DD HH:MM' (IST)."}
     if when < now_ist():
         return {"error": "That time is in the past. Ask the customer for a future time."}
-    if not (9 <= when.hour < 21):
-        return {"error": "Callbacks are only allowed between 09:00 and 21:00 IST. Suggest a time in that window."}
+    if not in_contact_window(s, when):
+        start, end = contact_window(s)
+        return {"error": f"Callbacks are only allowed between {start:02d}:00 and {end:02d}:00 IST (quiet hours). "
+                         "Suggest a time in that window."}
     if lead.opted_out:
         if not customer_explicitly_asked:
             return {"error": "Customer has opted out; schedule only if they explicitly ask to be contacted."}
@@ -587,7 +604,7 @@ def handle_message(s, lead: Lead, text: str) -> dict:
 
     except llm.LLMUnavailable as e:
         # 5. Every model failed: degrade gracefully, never leave the customer hanging.
-        due = _next_allowed_time(utcnow() + timedelta(hours=2))
+        due = _next_allowed_time(utcnow() + timedelta(hours=2), s)
         s.add(FollowUp(lead_id=lead.id, due_at=due, channel="call", created_by="agent",
                        reason="AI outage during chat - human specialist to continue the conversation"))
         lead.needs_human = True

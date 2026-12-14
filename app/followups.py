@@ -7,7 +7,7 @@ It decides:
   - WHAT CONTEXT: the last conversation summary, objections and open items go into the message.
   - WHEN TO STOP: opt-out (immediately), after 4 unanswered follow-ups (lead marked lost), not eligible.
   - WHEN A HUMAN IS NEEDED: escalated leads and 'call' follow-ups go to the human call queue instead.
-It always respects consent, opt-outs and quiet hours (no contact 21:00-09:00 IST).
+It always respects consent, opt-outs and quiet hours (from the sales policy; default no contact 21:00-09:00 IST).
 
 Messages are delivered to a simulated outbox (shown on the dashboard): the assignment forbids contacting
 real people, and all leads are synthetic.
@@ -22,9 +22,9 @@ BACKOFF_HOURS = [24, 72, 168]
 HIGH_VALUE = 25_00_000
 
 
-def _in_quiet_hours(now_utc) -> bool:
-    h = now_utc.replace(tzinfo=timezone.utc).astimezone(IST).hour
-    return h >= 21 or h < 9
+def _in_quiet_hours(s, now_utc) -> bool:
+    from .agent import in_contact_window
+    return not in_contact_window(s, now_utc.replace(tzinfo=timezone.utc).astimezone(IST))
 
 
 def choose_channel(lead: Lead, suggested: str | None) -> str:
@@ -105,7 +105,7 @@ def run_followups(s, simulate_hours: float = 0) -> dict:
             f.status, f.skip_reason = "cancelled", f"lead is {lead.status}"
             report["cancelled"] += 1
             continue
-        if _in_quiet_hours(now):
+        if _in_quiet_hours(s, now):
             report["deferred_quiet_hours"] += 1
             continue
         if f.created_by == "engine":
@@ -142,7 +142,7 @@ def run_followups(s, simulate_hours: float = 0) -> dict:
         if f.created_by == "engine" and lead.followup_count < max_followups and lead.status not in ("application_created",):
             from .agent import _next_allowed_time
             gap = BACKOFF_HOURS[min(lead.followup_count - 1, len(BACKOFF_HOURS) - 1)]
-            s.add(FollowUp(lead_id=lead.id, due_at=_next_allowed_time(now + timedelta(hours=gap)),
+            s.add(FollowUp(lead_id=lead.id, due_at=_next_allowed_time(now + timedelta(hours=gap), s),
                            channel=f.channel, created_by="engine",
                            reason=f"No reply to follow-up #{lead.followup_count}; gentle reminder"))
 
@@ -155,7 +155,7 @@ def run_followups(s, simulate_hours: float = 0) -> dict:
         last = max([d for d in (lead.last_contact_at, lead.last_customer_reply_at) if d] or [lead.created_at])
         if last < quiet_cutoff and lead.followup_count < max_followups and lead.consent:
             from .agent import _next_allowed_time
-            s.add(FollowUp(lead_id=lead.id, due_at=_next_allowed_time(now), channel=choose_channel(lead, None),
+            s.add(FollowUp(lead_id=lead.id, due_at=_next_allowed_time(now, s), channel=choose_channel(lead, None),
                            created_by="engine", reason="Lead went quiet for 48 hours; re-engage"))
             report["nudges_scheduled"] += 1
     return report
