@@ -606,13 +606,18 @@ def opening_message(s, lead: Lead, conv: Conversation) -> Message:
     """The agent speaks first: a personalised greeting, or a 'welcome back' with context for returning leads."""
     returning = any(c.summary for c in lead.conversations if c.id != conv.id)
     first = lead.name.split()[0]
+    purpose, amount = lead.fact("loan_purpose"), lead.fact("loan_amount")
+    # Never ask for what the lead form already told us: ask for the next thing the pre-check needs.
+    next_q = ("what they need the loan for" if not purpose else "how much they would like to borrow" if not amount
+              else "whether they are salaried or self-employed and their monthly take-home income, for a quick eligibility check")
     instruction = (
         "Write the opening chat message to this returning customer: greet them by first name, recall in one "
         "short line what you discussed last time and where it was left, and ask if they want to continue from there."
         if returning else
         "Write the opening chat message: greet the customer by first name, introduce yourself as an AI loan "
-        "assistant from Bajaj Finserv, mention why you are reaching out based on the lead source and any known "
-        "details (e.g. they enquired about a personal loan), and ask one open question about what they need the loan for.")
+        "assistant from Bajaj Finserv, and say why you are reaching out based on the lead source and the details they "
+        "already gave (shown in the profile, e.g. the loan purpose and amount). Do not ask for anything they already "
+        f"gave. End with one question: {next_q}.")
     try:
         res = llm.chat([{"role": "system", "content": build_system_prompt(s, lead, conv)},
                         {"role": "user", "content": f"[Instruction, not from the customer] {instruction} Max 3 sentences."}],
@@ -621,9 +626,14 @@ def opening_message(s, lead: Lead, conv: Conversation) -> Message:
         if guardrails.check_reply(text, *_rate_bounds(s), _competitors(s)):
             raise llm.LLMUnavailable("opening failed guardrails")
     except (llm.LLMUnavailable, Exception):
+        about = f" for {purpose}" if purpose else ""
+        about += f" of Rs. {loans.inr(amount)}" if amount else ""
         text = (f"Welcome back, {first}! Shall we continue where we left off on your personal loan?" if returning else
                 f"Hi {first}, I'm {config.AGENT_NAME}, an AI loan assistant from Bajaj Finserv. You recently enquired "
-                "about a personal loan - what are you planning to use it for?")
+                f"about a personal loan{about} - " + (
+                    "what are you planning to use it for?" if not purpose else "how much would you like to borrow?"
+                    if not amount else "to check your eligibility, are you salaried or self-employed, and what is "
+                    "your monthly take-home income?"))
         model, latency = "template", 0
     if lead.status == "new":
         lead.status = "contacted"

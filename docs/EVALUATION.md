@@ -104,8 +104,13 @@ answered. No turn failed. Problems found in this check and in the report it led 
 | 19 | With fix 18 in place, the knowledge re-run showed a third Groq limit: **200,000 tokens a day per model**, which binds before the 100 requests a day | Capacity figures corrected in Model selection, Unit economics and Limitations |
 | 20 | The first automatically delivered report showed a 16.7% flagged-reply rate and 2.7 s median reply time with zero real conversations | Reply latency and flagged rate counted every message, including eval and test chats; they now count real leads only, like every other metric |
 | 21 | Regenerated sample report: headings read "Highlights (3 bullets with the most important numbers)" | The prompt put instructions inside the headings and the model copied them. Headings and instructions are now separate, and copied instructions are stripped (unit test) |
+| 22 | Full live check after the redesign (form → chat → application): the opening asked "what do you plan to use the loan for?" although the form said "home renovation" | The opening instruction always asked for the purpose. It now acknowledges the purpose and amount from the form and asks for the next missing detail; the no-model fallback greeting does the same |
 
-Every reply the guardrails have blocked so far (4) turned out to be a false alarm, and all four pass the current
+The same full live check also showed the amount guardrail doing its job: the backup model (Gemini 3.5 Flash-Lite)
+first wrote "Rs. 4,000,000" (40 lakh) for a 4 lakh loan; the reply was blocked, the model retried, and the customer
+saw the correct Rs. 4,00,000 with the exact EMI (Rs. 13,964 at 15.5% for 36 months).
+
+Before that, every reply the guardrails had blocked (4) turned out to be a false alarm, and all four pass the current
 rules. The one real slip ("Rs. 5,000,000" for a 5 lakh loan) happened before the amount check existed and was found
 by reviewing transcripts. Lesson: each new rule is replayed against all stored replies before it ships.
 
