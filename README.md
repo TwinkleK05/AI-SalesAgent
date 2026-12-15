@@ -7,7 +7,9 @@ daily report. Built for the CredResolve Forward Deployed Engineer assignment.
 > Demo project. Not affiliated with Bajaj Finserv. Product information is from public sources; all customers are
 > synthetic, and follow-up messages go to a simulated outbox.
 
-**Live app:** _add the Render URL here_ · **Dashboard:** `/dashboard` (user `admin`)
+**Live app:** https://ai-sales-agent-xts4.onrender.com · **Dashboard:** https://ai-sales-agent-xts4.onrender.com/dashboard (user `admin`; password shared separately)
+
+Free hosting: the first request after 15 idle minutes takes about a minute while the app wakes up.
 
 ## What it does
 
