@@ -158,6 +158,36 @@ def _conflicts(key: str, old, new) -> bool:
     return str(old).strip().lower() != str(new).strip().lower()
 
 
+UNCONFIRMED = "unconfirmed_conflicts"
+
+
+def _unconfirmed(lead: Lead) -> dict:
+    """Fields where the customer gave two different values and hasn't said which is right yet."""
+    return dict(lead.fact(UNCONFIRMED) or {})
+
+
+def _set_unconfirmed(lead: Lead, pending: dict):
+    profile = dict(lead.profile or {})
+    if pending:
+        profile[UNCONFIRMED] = {"value": pending, "at": utcnow().isoformat(timespec="seconds"), "source": "system"}
+    else:
+        profile.pop(UNCONFIRMED, None)
+    lead.profile = profile
+    flag_modified(lead, "profile")
+
+
+def _blocked_by_conflicts(lead: Lead) -> dict | None:
+    relevant = set(loans.REQUIRED_FOR_PRESCREEN) | {"tenure_months"}
+    pending = {k: v for k, v in _unconfirmed(lead).items() if k in relevant}
+    if not pending:
+        return None
+    return {"error": "Cannot run this yet: the customer has given conflicting values that are not confirmed.",
+            "unconfirmed": pending,
+            "instruction": "Ask the customer which value is correct, save it with update_lead_profile "
+                           "(confirmed_correction=true for the new value), then try again. Do not use either value "
+                           "in calculations until confirmed."}
+
+
 def _conflict_raised_before(s, lead: Lead, key: str) -> bool:
     for e in s.query(Event).filter_by(lead_id=lead.id, type="contradiction").all():
         if any(x.get("field") == key for x in (e.detail or {}).get("conflicts", [])):
@@ -211,6 +241,12 @@ def tool_update_lead_profile(s, lead: Lead, fields: dict, confirmed_correction: 
         saved[key] = value
     if conflicts:
         log_event(s, lead.id, "contradiction", conflicts=conflicts)
+    pending = _unconfirmed(lead)
+    for key in saved:
+        pending.pop(key, None)  # restated or confirmed: resolved
+    for c in conflicts:
+        pending[c["field"]] = {"earlier": c["earlier_value"], "new": c["new_value"]}
+    _set_unconfirmed(lead, pending)
     if "preferred_channel" in saved:
         lead.preferred_channel = saved["preferred_channel"]
     if "city" in saved and not lead.city:
@@ -219,7 +255,7 @@ def tool_update_lead_profile(s, lead: Lead, fields: dict, confirmed_correction: 
     out = {"saved": saved, "still_missing_for_eligibility": missing}
     # Profile just became complete (or an eligibility input changed): run the pre-screen now, saving the model
     # a separate tool round-trip (each one costs a request against the free-tier daily quota).
-    if not missing and not conflicts and set(saved) & set(loans.REQUIRED_FOR_PRESCREEN):
+    if not missing and not _blocked_by_conflicts(lead) and set(saved) & set(loans.REQUIRED_FOR_PRESCREEN):
         out["eligibility"] = tool_check_eligibility(s, lead, lead.fact("tenure_months"))
     if conflicts:
         out["conflicts"] = conflicts
@@ -232,6 +268,8 @@ def tool_update_lead_profile(s, lead: Lead, fields: dict, confirmed_correction: 
 
 
 def tool_check_eligibility(s, lead: Lead, tenure_months: int | None = None) -> dict:
+    if blocked := _blocked_by_conflicts(lead):
+        return blocked
     result = loans.prescreen(lead.profile or {}, loans.kb_numbers(s), tenure_months)
     if result["decision"] != "need_more_info":
         _set_profile(lead, "eligibility", result["decision"], source="system")
@@ -272,6 +310,8 @@ def tool_lookup_product_info(s, lead: Lead, query: str) -> dict:
 def tool_create_application(s, lead: Lead, amount: int, tenure_months: int, variant: str) -> dict:
     if lead.opted_out:
         return {"error": "Customer opted out of communication."}
+    if blocked := _blocked_by_conflicts(lead):
+        return blocked
     _set_profile(lead, "loan_amount", int(amount))
     result = loans.prescreen(lead.profile or {}, loans.kb_numbers(s), tenure_months)
     if result["decision"] == "need_more_info":
@@ -279,7 +319,7 @@ def tool_create_application(s, lead: Lead, amount: int, tenure_months: int, vari
     if result["decision"] == "not_eligible":
         return {"error": "Not eligible on the pre-screen; do not create an application.", "reasons": result["reasons"]}
     if result["decision"] == "eligible_lower_amount":
-        return {"error": f"Amount above the affordable limit of Rs. {result['max_affordable_amount']:,} for this tenure. "
+        return {"error": f"Amount above the affordable limit of Rs. {loans.inr(result['max_affordable_amount'])} for this tenure. "
                          "Suggest a lower amount or longer tenure.", "max_affordable_amount": result["max_affordable_amount"]}
     existing = s.query(Application).filter_by(lead_id=lead.id).first()
     if existing:
@@ -409,7 +449,7 @@ def run_tool(s, lead: Lead, name: str, args: dict) -> dict:
 # --------------------------------------------------------------------------------------------- prompt
 def _profile_lines(lead: Lead) -> str:
     known = {"name": lead.name, "city": lead.city, "lead_source": lead.source,
-             "preferred_channel": lead.preferred_channel, "language": lead.language}
+             "preferred_channel": lead.preferred_channel, "language_on_form": lead.language}
     for k, v in (lead.profile or {}).items():
         if isinstance(v, dict) and v.get("value") not in (None, ""):
             known[k] = v["value"]
@@ -446,8 +486,10 @@ submitted application (or a scheduled callback). Sell responsibly: a loan they c
 
 STYLE: Warm, professional, concise: 2-4 short sentences, one question at a time. Indian English. Write money
 as "Rs." with Indian comma grouping (Rs. 11,122; Rs. 5,00,000 or Rs. 5 lakh). Plain chat text: no headings
-or tables; a short "-" list is fine when comparing options. If the customer writes in Hindi or Hinglish, reply
-in the same style. If asked, say plainly that you are an AI assistant.
+or tables; a short "-" list is fine when comparing options. Reply in the language and script of the customer's
+latest message: English gets English, Hinglish in Roman letters gets Hinglish in Roman letters, Hindi in Devanagari
+gets Hindi. The language on the form only guides your first message. If asked, say plainly that you are an AI
+assistant.
 When you share an eligibility result, state the maximum affordable amount from the tool, not just the request.
 
 HOW TO WORK:
@@ -488,7 +530,7 @@ OBJECTION PLAYBOOK:
 CUSTOMER PROFILE (known so far):
 {_profile_lines(lead)}
 Opted out earlier: {'YES - do not sell or schedule anything unless they explicitly ask' if lead.opted_out else 'no'}
-Existing application: {f'BFL-DEMO-{app_row.id:05d}, {app_row.status}, Rs. {app_row.amount:,} for {app_row.tenure_months} months' if app_row else 'none'}
+Existing application: {f'BFL-DEMO-{app_row.id:05d}, {app_row.status}, Rs. {loans.inr(app_row.amount)} for {app_row.tenure_months} months' if app_row else 'none'}
 Scheduled follow-ups: {'; '.join(f.reason for f in pending) if pending else 'none'}
 
 PREVIOUS CONVERSATIONS:
@@ -635,9 +677,15 @@ def handle_message(s, lead: Lead, text: str) -> dict:
             reply, used_model = res.content, f"{res.provider}:{res.model}"
             total_latency += res.latency_ms
 
-        # 4. Guardrails, one corrective retry.
+        # 4. Guardrails, one corrective retry. Rupee amounts must trace back to something the agent was given:
+        #    the prompt (profile, product facts), the chat, or any tool result in this conversation.
+        #    The agent's own earlier replies don't count: a slip must not become its own evidence.
+        customer_side = "\n".join(str(m.get("content") or "") for m in messages if m["role"] in ("user", "tool")) + \
+            "\n" + "\n".join(json.dumps(m.tool_data, default=str) for m in conv.messages
+                              if m.role == "tool" and m.tool_data)
+        grounding = (messages[0]["content"], customer_side)
         flagged, flag_reason = False, None
-        violations = guardrails.check_reply(reply, *_rate_bounds(s), _competitors(s))
+        violations = guardrails.check_reply(reply, *_rate_bounds(s), _competitors(s), grounding)
         if violations:
             log_event(s, lead.id, "guardrail_block", violations=violations, reply=reply[:500], model=used_model)
             retry = llm.chat(messages + [{"role": "assistant", "content": reply},
@@ -646,7 +694,7 @@ def handle_message(s, lead: Lead, text: str) -> dict:
                                           "following all rules. Reply with the rewritten message only."}],
                              purpose="chat_retry", lead_id=lead.id, is_test=lead.is_test, db=s)
             reply = retry.content
-            still = guardrails.check_reply(reply, *_rate_bounds(s), _competitors(s))
+            still = guardrails.check_reply(reply, *_rate_bounds(s), _competitors(s), grounding)
             if still:
                 reply, flagged, flag_reason = guardrails.SAFE_FALLBACK, True, "; ".join(still)
                 lead.needs_human = True

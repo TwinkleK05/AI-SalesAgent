@@ -39,8 +39,72 @@ def _sentences(text: str) -> list[str]:
     return [x for x in re.split(r"(?<=[.!?\n])\s+", text) if x.strip()]
 
 
-def check_reply(reply: str, rate_min: float, rate_max: float, competitors: list[str]) -> list[str]:
+_MULT = {"lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5, "crore": 1e7, "crores": 1e7, "cr": 1e7, "k": 1e3}
+_MONEY = re.compile(r"(?:\brs\.?|₹|\binr)\s*(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr\b|k\b)?"
+                    r"|\b(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?)\b", re.I)
+_NUMBER = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr\b|k\b)?", re.I)
+
+
+def _to_float(digits: str, unit: str | None) -> float:
+    return float(digits.replace(",", "")) * _MULT.get((unit or "").lower(), 1)
+
+
+def money_amounts(text: str) -> list[float]:
+    """Rupee amounts in a reply: 'Rs. 5,00,000', '₹11,122', 'Rs 5 lakh', '22.8 lakh'."""
+    out = []
+    for m in _MONEY.finditer(_normalise(text)):
+        digits, unit = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        try:
+            out.append(_to_float(digits, unit))
+        except ValueError:
+            pass
+    return out
+
+
+def known_numbers(text: str) -> set[float]:
+    """Every number in the grounding text, read both as written and with its lakh/crore/k unit."""
+    nums = set()
+    for m in _NUMBER.finditer(_normalise(text)):
+        try:
+            nums.add(_to_float(m.group(1), None))
+            if m.group(2):
+                nums.add(_to_float(m.group(1), m.group(2)))
+        except ValueError:
+            pass
+    return nums
+
+
+def ungrounded_amounts(reply: str, facts: str, customer: str = "") -> list[float]:
+    """Rupee amounts in the reply that match nothing the agent was given (within 1%).
+    facts: everything the agent may quote (prompt with product facts and profile, chat, tool results).
+    customer: the customer's own figures and tool results; a sum or difference of two of these is also accepted
+    (e.g. income minus EMIs). Product limits are not combined: 75 lakh minus 25 lakh means nothing.
+    Catches invented figures and slips like 'Rs. 5,000,000' (50 lakh) written for a 5 lakh loan."""
+    known = sorted(n for n in known_numbers(facts + "\n" + customer) if n >= 100)
+    pool = sorted(n for n in known_numbers(customer) if n >= 100)
+
+    def near(a: float, b: float) -> bool:
+        return abs(a - b) <= max(2.0, 0.01 * b)
+
+    bad = []
+    for a in money_amounts(reply):
+        if a < 1000 or any(near(a, k) for k in known):
+            continue
+        if len(pool) <= 300 and any(near(a, x + y) or near(a, y - x)
+                                    for i, x in enumerate(pool) for y in pool[i + 1:]):
+            continue
+        bad.append(a)
+    return bad
+
+
+def check_reply(reply: str, rate_min: float, rate_max: float, competitors: list[str],
+                grounding: tuple[str, str] | None = None) -> list[str]:
+    """grounding: (facts, customer) for the amount check, see ungrounded_amounts; None skips it."""
     violations = []
+    if grounding is not None:
+        for a in ungrounded_amounts(reply, *grounding):
+            violations.append(f"amount Rs. {a:,.0f} does not match any tool result, product fact or customer detail "
+                              "(use the exact tool figure, written with Indian grouping such as Rs. 5,00,000)")
     for sent in _sentences(_normalise(reply)):
         low = sent.lower()
         negated = bool(_NEGATION.search(low))

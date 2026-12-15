@@ -38,6 +38,45 @@ class Guardrails(unittest.TestCase):
             self.assertFalse(guardrails.is_opt_out(t), t)
 
 
+class MoneyGrounding(unittest.TestCase):
+    FACTS = "Loan amounts up to Rs. 75 lakh. High-value leads above Rs. 25 lakh go to a specialist."
+    CUSTOMER = ("Customer: I need 5 lakh. I take home 85,000 a month, EMI 6,000.\n"
+                '{"emi": 16607.15, "total_interest": 97857, "processing_fee": 19650, "max_affordable_amount": 2280000}')
+
+    def bad(self, reply):
+        return guardrails.ungrounded_amounts(reply, self.FACTS, self.CUSTOMER)
+
+    def test_catches_wrong_magnitude_and_invented_amounts(self):
+        self.assertEqual(self.bad("Your loan of Rs. 5,000,000 has an EMI of Rs. 16,607."),
+                         [5000000.0])
+        self.assertEqual(self.bad("You could get up to Rs. 30 lakh."), [3000000.0])
+
+    def test_accepts_grounded_amounts(self):
+        for ok in ["Your loan of Rs. 5,00,000 has an EMI of Rs. 16,607.", "EMI is about Rs. 16,600 for Rs. 5 lakh.",
+                   "You can borrow up to Rs. 22.8 lakh (Rs. 22,80,000).",
+                   "After EMIs you keep about Rs. 79,000 a month.",  # 85,000 - 6,000
+                   "The fee is Rs. 19,650, deducted at disbursal.",
+                   "Loans go up to Rs. 75 lakh."]:
+            self.assertEqual(self.bad(ok), [], ok)
+
+    def test_check_reply_without_grounding_skips_check(self):
+        self.assertEqual(check("Your loan of Rs. 5,000,000 is ready to apply."), [])
+
+    def test_indian_grouping(self):
+        self.assertEqual([loans.inr(n) for n in (999, 11122, 500000, 2280000, 75_00_000, 12_50_00_000)],
+                         ["999", "11,122", "5,00,000", "22,80,000", "75,00,000", "12,50,00,000"])
+
+
+class ConflictBlock(unittest.TestCase):
+    def test_unconfirmed_eligibility_field_blocks_only_relevant_fields(self):
+        from app.agent import UNCONFIRMED, _blocked_by_conflicts
+        from app.db import Lead
+        lead = Lead(profile={UNCONFIRMED: {"value": {"loan_purpose": {"earlier": "travel", "new": "wedding"}}}})
+        self.assertIsNone(_blocked_by_conflicts(lead))
+        lead.profile = {UNCONFIRMED: {"value": {"monthly_income": {"earlier": 18000, "new": 45000}}}}
+        self.assertIn("monthly_income", _blocked_by_conflicts(lead)["unconfirmed"])
+
+
 class LoanMaths(unittest.TestCase):
     def test_emi(self):
         self.assertEqual(round(loans.emi(500000, 12, 60)), 11122)

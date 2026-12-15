@@ -13,6 +13,17 @@ FOIR_LIMIT = 0.50  # ASSUMPTION: total EMIs (existing + new) should stay within 
 RATE_BANDS = [(780, 10.0, 14.0), (740, 13.0, 18.0), (700, 16.0, 22.0), (650, 20.0, 31.0)]
 
 
+def inr(n) -> str:
+    """Indian digit grouping: 2280000 -> '22,80,000'. Tool text uses this so models copy the right format."""
+    n = int(round(float(n)))
+    sign, d = ("-" if n < 0 else ""), str(abs(n))
+    if len(d) <= 3:
+        return sign + d
+    head, tail = d[:-3], d[-3:]
+    head = ",".join([head[max(0, i - 2):i] for i in range(len(head), 0, -2)][::-1])
+    return f"{sign}{head},{tail}"
+
+
 def kb_numbers(s) -> dict:
     nums = {}
     for item in s.query(KnowledgeItem).all():
@@ -92,7 +103,7 @@ def prescreen(profile: dict, nums: dict, tenure_months: int | None = None) -> di
         reasons.append(f"CIBIL score {cibil} is below the usual minimum of {nums.get('cibil_min', 650)}.")
         hard_fail = True
     if income < nums.get("monthly_income_min_inr", 25000):
-        reasons.append(f"Monthly income is below the commonly required Rs. {nums.get('monthly_income_min_inr', 25000):,}.")
+        reasons.append(f"Monthly income is below the commonly required Rs. {inr(nums.get('monthly_income_min_inr', 25000))}.")
         hard_fail = True
 
     lo, hi = indicative_rate(cibil, nums)
@@ -109,9 +120,9 @@ def prescreen(profile: dict, nums: dict, tenure_months: int | None = None) -> di
         reasons.append("Existing EMIs already use more than 50% of income, so a new EMI is not affordable.")
     elif amount > max_amount:
         decision = "eligible_lower_amount"
-        reasons.append(f"Requested Rs. {int(amount):,} needs an EMI of about Rs. {round(requested_emi):,}, "
+        reasons.append(f"Requested Rs. {inr(amount)} needs an EMI of about Rs. {inr(requested_emi)}, "
                        f"which takes total EMIs above 50% of income. Affordable amount over {tenure} months "
-                       f"is about Rs. {max_amount:,}.")
+                       f"is about Rs. {inr(max_amount)}.")
     else:
         decision = "eligible"
         reasons.append("Meets age, CIBIL, income and affordability checks (indicative).")

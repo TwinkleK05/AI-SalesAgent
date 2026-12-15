@@ -63,6 +63,10 @@ def main():
     for lead_id, (persona, turns) in zip(ids, PERSONAS):
         with session_scope() as s:
             lead = s.get(Lead, lead_id)
+            # The scripted persona replaces the CSV form details (keep only the city), so the run shows normal
+            # conversations rather than a contradiction on every lead. Contradictions have their own eval scenario.
+            lead.profile = {k: v for k, v in (lead.profile or {}).items() if k == "city"}
+            lead.language = "hinglish" if persona == "hinglish" else "english"
             conv, _ = agent.get_or_open_conversation(s, lead)
             agent.opening_message(s, lead, conv)
             print(f"\n== {lead.name} [{persona}]", flush=True)

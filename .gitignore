@@ -8,3 +8,5 @@ local.db
 
 # assignment documents from the company - not for a public repo
 *.pdf
+local.db.bak*
+.vscode/
