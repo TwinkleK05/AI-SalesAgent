@@ -18,7 +18,7 @@ from . import config, guardrails, knowledge, llm, loans
 from .config import IST, now_ist, utcnow
 from .db import Application, Conversation, Event, FollowUp, Lead, Message, get_setting, log_event
 
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 MAX_TOOL_ROUNDS = 5
 HISTORY_MESSAGES = 14
 
@@ -497,8 +497,10 @@ When you share an eligibility result, state the maximum affordable amount from t
 
 HOW TO WORK:
 1. If the customer asks a direct product question (rate, maximum amount, fees, tenure, documents...), answer it
-   first from PRODUCT FACTS in one or two sentences, then continue. Otherwise understand the need (purpose,
-   amount, timing) before pitching.
+   first from PRODUCT FACTS in one or two sentences, with the number, then continue. Never answer it only with
+   questions. Example: "What is the maximum loan I can get?" -> state the product maximum from PRODUCT FACTS, then
+   say their own limit depends on income and offer to check it. Otherwise understand the need (purpose, amount,
+   timing) before pitching.
 2. Collect the details needed for eligibility naturally, a few at a time. Call update_lead_profile every
    time the customer shares a fact. Still missing: {', '.join(missing) if missing else 'nothing'}.
 3. When the details are complete, update_lead_profile returns the eligibility result; call check_eligibility
