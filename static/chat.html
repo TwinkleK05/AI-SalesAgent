@@ -78,6 +78,7 @@ async function send(text) {
     const r = await fetch(`/api/chat/${token}/message`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})});
     const data = await r.json();
     typing.remove();
+    if (r.status === 429) { notice(data.detail || 'Too many messages. Please wait a few minutes.'); return; }
     if (!r.ok) throw new Error(data.detail || 'error');
     add({role: 'assistant', content: data.reply, model: data.model, latency_ms: data.latency_ms, flagged: (data.events || []).includes('guardrail_corrected')});
     if ((data.events || []).includes('model_fallback') && $tech.checked) notice('Primary model unavailable: answered by the backup model.');

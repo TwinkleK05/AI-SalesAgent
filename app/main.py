@@ -2,9 +2,12 @@
 import csv
 import io
 import secrets
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
@@ -82,22 +85,45 @@ def ingest_rows(s, rows: list[dict], source_default="upload") -> dict:
     return {"created": len(created), "skipped": skipped, "lead_ids": created}
 
 
+# Public endpoints share one free AI quota, so cap what a single visitor can use. Limits are far above a normal
+# conversation or demo. In-memory, per instance (see Limitations).
+_HITS: dict[str, deque] = defaultdict(deque)
+LEADS_PER_HOUR_PER_IP = 30
+MESSAGES_PER_10_MIN_PER_IP = 40
+MESSAGES_PER_DAY_PER_LEAD = 150
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")  # Render sits behind a proxy
+    return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+
+
+def _rate_limit(key: str, limit: int, window_s: int):
+    now, hits = time.monotonic(), _HITS[key]
+    while hits and now - hits[0] > window_s:
+        hits.popleft()
+    if len(hits) >= limit:
+        raise HTTPException(429, "Too many requests from this device. Please wait a few minutes and try again.")
+    hits.append(now)
+
+
 class LeadIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    phone: str | None = None
-    email: str | None = None
-    city: str | None = None
-    loan_amount: int | None = None
-    loan_purpose: str | None = None
-    monthly_income: int | None = None
-    employment_type: str | None = None
-    preferred_channel: str = "whatsapp"
+    phone: str | None = Field(None, max_length=32)
+    email: str | None = Field(None, max_length=160)
+    city: str | None = Field(None, max_length=80)
+    loan_amount: int | None = Field(None, ge=0, le=10_00_00_000)
+    loan_purpose: str | None = Field(None, max_length=200)
+    monthly_income: int | None = Field(None, ge=0, le=10_00_00_000)
+    employment_type: str | None = Field(None, max_length=40)
+    preferred_channel: str = Field("whatsapp", max_length=20)
     consent: bool = True
-    source: str = "website"
+    source: str = Field("website", max_length=60)
 
 
 @app.post("/api/leads")
-def create_lead(body: LeadIn):
+def create_lead(body: LeadIn, request: Request):
+    _rate_limit(f"lead:{_client_ip(request)}", LEADS_PER_HOUR_PER_IP, 3600)
     """Inbound lead (website form or a partner webhook). Returns the chat link."""
     with session_scope() as s:
         res = ingest_rows(s, [body.model_dump()], source_default=body.source)
@@ -150,9 +176,15 @@ class ChatIn(BaseModel):
 
 
 @app.post("/api/chat/{token}/message")
-def chat_message(token: str, body: ChatIn):
+def chat_message(token: str, body: ChatIn, request: Request):
+    _rate_limit(f"msg:{_client_ip(request)}", MESSAGES_PER_10_MIN_PER_IP, 600)
     with session_scope() as s:
         lead = _lead_by_token(s, token)
+        since = utcnow() - timedelta(hours=24)
+        sent = (s.query(Message).join(Conversation, Message.conversation_id == Conversation.id)
+                .filter(Conversation.lead_id == lead.id, Message.role == "user", Message.created_at >= since).count())
+        if sent >= MESSAGES_PER_DAY_PER_LEAD:
+            raise HTTPException(429, "This chat has reached today's message limit. A specialist can continue with you.")
         return agent.handle_message(s, lead, body.text.strip())
 
 

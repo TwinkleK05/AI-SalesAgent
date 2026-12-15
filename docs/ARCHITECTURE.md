@@ -29,7 +29,7 @@ flowchart LR
 | Model router | `app/llm.py` | One entry point for every model call; ordered fallback, cooldowns, simulated outages, per-call logging |
 | Loan maths | `app/loans.py` | EMI, indicative rate band, eligibility and affordability pre-screen (deterministic) |
 | Knowledge | `app/knowledge.py` | BM25 keyword retrieval over the knowledge base table |
-| Guardrails | `app/guardrails.py` | Opt-out detection (no LLM needed); reply checks: rate range, discounts, approval promises, competitor numbers, claiming to be human, rupee amounts not backed by a tool result, fact or customer figure |
+| Guardrails | `app/guardrails.py` | Opt-out detection (no LLM needed); reply checks: rate range, discounts, approval promises, competitor numbers, claiming to be human, rupee amounts and timelines not backed by a tool result, fact or customer figure |
 | Analysis | `app/analysis.py` | Post-chat summary, intent, sentiment, objections, disposition, next action, lead score |
 | Follow-ups | `app/followups.py` | Who / when / channel / context / stop / human, with consent, quiet hours and caps |
 | Reporting | `app/reporting.py` | Metrics in code; AI-written insights; HTML report; email |

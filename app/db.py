@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime
 
 from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text,
-                        create_engine, select)
+                        create_engine, event, select)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from .config import DATABASE_URL, ROOT, utcnow
@@ -17,6 +17,20 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 class Base(DeclarativeBase):
     pass
+
+
+def _fit_lengths(_mapper, _conn, target):
+    """Trim text to its column's length before saving. SQLite ignores VARCHAR limits but Postgres rejects the
+    whole write, so a long model-written reason or flag would otherwise fail a chat turn in production."""
+    for col in target.__table__.columns:
+        if isinstance(col.type, String) and col.type.length:
+            value = getattr(target, col.key, None)
+            if isinstance(value, str) and len(value) > col.type.length:
+                setattr(target, col.key, value[: col.type.length - 1] + "\u2026")
+
+
+event.listen(Base, "before_insert", _fit_lengths, propagate=True)
+event.listen(Base, "before_update", _fit_lengths, propagate=True)
 
 
 def _token() -> str:
