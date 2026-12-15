@@ -179,7 +179,10 @@ $('leadSearch').addEventListener('input', renderLeads); $('onlyHuman').addEventL
 
 async function openLead(id) {
   const d = await api(`/api/admin/leads/${id}`), l = d.lead;
-  const prof = Object.entries(l.profile || {}).map(([k, v]) => `<tr><td>${esc(label(k))}</td><td>${esc(v.value)}</td><td class="small muted">${esc(v.source)}${v.history && v.history.length ? ' · earlier: ' + v.history.map(h => esc(h.value)).join(', ') : ''}</td></tr>`).join('');
+  const fmtVal = (k, v) => k === 'unconfirmed_conflicts'
+    ? Object.entries(v || {}).map(([f, c]) => `${label(f)}: ${c.earlier} or ${c.new}?`).join('; ')
+    : (v !== null && typeof v === 'object' ? JSON.stringify(v) : v);
+  const prof = Object.entries(l.profile || {}).map(([k, v]) => `<tr${k === 'unconfirmed_conflicts' ? ' style="background:#fff4e5"' : ''}><td>${esc(label(k))}</td><td>${esc(fmtVal(k, v.value))}</td><td class="small muted">${esc(v.source)}${v.history && v.history.length ? ' · earlier: ' + v.history.map(h => esc(h.value)).join(', ') : ''}</td></tr>`).join('');
   const convs = d.conversations.map(c => `<div class="panel" style="margin:10px 0"><h3>Conversation #${c.id} · ${ist(c.started_at)} · ${pillFor(c.status)}</h3>
     ${c.summary ? `<p class="small"><b>Summary:</b> ${esc(c.summary)}</p>` : ''}
     ${c.analysis ? `<p class="small"><b>Intent</b> ${esc(c.analysis.intent)} · <b>sentiment</b> ${esc(c.analysis.sentiment)} · <b>interest</b> ${esc(c.analysis.interest_level)} · <b>objections</b> ${esc((c.analysis.objections || []).join(', ') || 'none')} · <b>next</b> ${esc(c.analysis.next_best_action)}</p>` : ''}

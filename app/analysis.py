@@ -44,7 +44,13 @@ personal loan. Return ONLY a JSON object with these keys:
 "interest_level": "high" | "medium" | "low" | "none",
 "objections": list, each one of {OBJECTIONS} (empty if none),
 "competitors_mentioned": list of lender names,
-"disposition": one of {DISPOSITIONS},
+"disposition": one of {DISPOSITIONS}. Pick the one that best describes where the conversation ended:
+  information_only = only asked general questions (rates, fees, documents), no personal need shared, not deciding yet;
+  comparing_competitors = named another lender or said they will compare lenders' offers;
+  interested_undecided = shared a need or details and is considering, with no callback booked;
+  callback_scheduled = a callback or follow-up time was agreed; discount_requested = still wants a discount/waiver;
+  incomplete_info = stopped before giving the details needed to check eligibility;
+  needs_human = a human must act next (escalation, complaint, high value); not_interested = declined.
 "lost_reason": short reason if the customer will not convert, else null,
 "next_best_action": one sentence, what the sales team or agent should do next,
 "followup_in_hours": integer hours until the next contact, or null if no follow-up should happen,

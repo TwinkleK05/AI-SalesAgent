@@ -42,7 +42,7 @@ def compute_metrics(s, since_hours: int = 24) -> dict:
     fus = [f for f in s.query(FollowUp).all() if f.lead_id in lead_ids]
 
     # Product demand
-    purposes = Counter((l.fact("loan_purpose") or "unknown").strip().lower()[:30] for l in leads if l.fact("loan_purpose"))
+    purposes = Counter(purpose_category(l.fact("loan_purpose")) for l in leads if l.fact("loan_purpose"))
     buckets = Counter()
     for l in leads:
         amt = l.fact("loan_amount")
@@ -138,6 +138,29 @@ def compute_metrics(s, since_hours: int = 24) -> dict:
         "top_open_leads": [{"id": l.id, "name": l.name, "status": l.status, "disposition": l.disposition,
                             "score": l.score, "needs_human": l.needs_human} for l in top_leads],
     }
+
+
+# Free-text purposes ("sister's wedding", "marriage") grouped so demand can be counted.
+PURPOSE_CATEGORIES = [
+    ("wedding", r"wedding|marriage|shaadi|shadi"),
+    ("medical", r"medical|hospital|surgery|treatment|health|bills? .*doctor"),
+    ("education", r"education|college|university|course|fees? for|study|studies|school"),
+    ("home renovation", r"renovat|repair|home improvement|interior|furnish|construction"),
+    ("debt consolidation", r"debt|credit card|consolidat|repay .*loan|clear .*dues"),
+    ("business", r"business|\bshop\b|shopkeeper|\bstock\b|inventory|pharmacy|working capital|expansion"),
+    ("travel", r"travel|trip|holiday|vacation|tour"),
+    ("vehicle", r"\bcar\b|\bbike\b|vehicle|scooter"),
+    ("gadgets/consumer", r"phone|laptop|gadget|appliance|electronics"),
+    ("rent/deposit", r"\brent\b|deposit"),
+]
+
+
+def purpose_category(purpose: str | None) -> str:
+    low = (purpose or "").lower()
+    for name, pattern in PURPOSE_CATEGORIES:
+        if re.search(pattern, low):
+            return name
+    return "other" if low.strip() else "unknown"
 
 
 def _failure_kind(error: str | None) -> str:

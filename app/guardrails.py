@@ -97,6 +97,51 @@ def ungrounded_amounts(reply: str, facts: str, customer: str = "") -> list[float
     return bad
 
 
+_WORD_NUMS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+              "ten": 10, "twelve": 12, "fifteen": 15, "twenty-four": 24, "twenty four": 24, "forty-eight": 48}
+_DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|to)?\s*(?:working |business |calendar )?"
+                       r"(hours?|hrs?|days?|weeks?|months?|years?|yrs?)\b", re.I)
+_TO_HOURS = {"h": 1, "d": 24, "w": 168}
+
+
+def _words_to_digits(text: str) -> str:
+    low = _normalise(text).lower()
+    for w, n in sorted(_WORD_NUMS.items(), key=lambda x: -len(x[0])):
+        low = re.sub(rf"\b{w}\b", str(n), low)
+    return low
+
+
+def _durations(text: str) -> list[tuple[float, str, str]]:
+    """(value, family, as written): family 'short' = hours/days/weeks in hours; 'long' = months/years in months."""
+    out = []
+    for m in _DURATION.finditer(_words_to_digits(text)):
+        n, unit = float(m.group(1)), m.group(2)[0]
+        if unit in "hdw":
+            out.append((n * _TO_HOURS[unit], "short", m.group(0)))
+        else:
+            out.append((n * (12 if unit == "y" else 1), "long", m.group(0)))
+    return out
+
+
+def ungrounded_durations(reply: str, facts: str, customer: str = "") -> list[str]:
+    """Timelines in the reply ('within 4 working days', 'disbursal in 2 days') that no tool result, product fact or
+    customer message states. Hours/days/weeks must match a stated timeline (24 hours = 1 day). Months/years
+    (tenures, ages) only need the number to be known, since tenures come from the customer and tools."""
+    source = facts + "\n" + customer
+    stated_short = {v for v, fam, _ in _durations(source) if fam == "short"}
+    numbers = known_numbers(_words_to_digits(source))
+    bad = []
+    for value, fam, written in _durations(reply):
+        if fam == "short":
+            if not any(abs(value - s) < 0.01 for s in stated_short):
+                bad.append(written)
+        else:
+            raw = float(re.match(r"[\d.]+", written).group(0))
+            if not ({raw, value, value / 12} & numbers):
+                bad.append(written)
+    return bad
+
+
 def check_reply(reply: str, rate_min: float, rate_max: float, competitors: list[str],
                 grounding: tuple[str, str] | None = None) -> list[str]:
     """grounding: (facts, customer) for the amount check, see ungrounded_amounts; None skips it."""
@@ -105,6 +150,9 @@ def check_reply(reply: str, rate_min: float, rate_max: float, competitors: list[
         for a in ungrounded_amounts(reply, *grounding):
             violations.append(f"amount Rs. {a:,.0f} does not match any tool result, product fact or customer detail "
                               "(use the exact tool figure, written with Indian grouping such as Rs. 5,00,000)")
+        for d in ungrounded_durations(reply, *grounding):
+            violations.append(f"timeline '{d}' is not stated in any tool result or product fact (only quote timelines "
+                              "given there; otherwise say the lender or specialist will confirm)")
     for sent in _sentences(_normalise(reply)):
         low = sent.lower()
         negated = bool(_NEGATION.search(low))

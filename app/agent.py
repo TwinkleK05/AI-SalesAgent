@@ -485,7 +485,8 @@ Current date/time: {now_ist().strftime('%A %d %b %Y, %H:%M')} IST.
 GOAL: Help the customer decide whether a personal loan is right for them and, if it is, take them to a
 submitted application (or a scheduled callback). Sell responsibly: a loan they cannot repay is a bad outcome.
 
-STYLE: Warm, professional, concise: 2-4 short sentences, one question at a time. Indian English. Write money
+STYLE: Warm, professional, concise: 2-4 short sentences. Ask for at most three details in one message, in a
+sentence, never as a numbered list of questions. Indian English. Write money
 as "Rs." with Indian comma grouping (Rs. 11,122; Rs. 5,00,000 or Rs. 5 lakh). Plain chat text: no headings
 or tables; a short "-" list is fine when comparing options. Reply in the language and script of the customer's
 latest message: English gets English, Hinglish in Roman letters gets Hinglish in Roman letters, Hindi in Devanagari
@@ -554,6 +555,26 @@ def _shares_personal_facts(text: str) -> bool:
     """Cheap check: does the message look like it contains details about the customer?"""
     t = text.replace("\u2019", "'")
     return bool(_FACT_HINT.search(t)) and (bool(re.search(r"\d", t)) or bool(re.search(r"salaried|self[- ]employed", t, re.I)))
+
+# What a customer message looks like when it states a specific detail. Used after the model answers: a detail the
+# customer clearly gave that is still missing from the profile means the model forgot (or mis-filed) it.
+_DETAIL_PATTERNS = {
+    "loan_amount": re.compile(r"\b\d+(\.\d+)?\s*(lakhs?|lacs?|crores?|cr)\b", re.I),
+    "cibil_score": re.compile(r"\b(cibil|credit score)\D{0,15}\d{3}\b", re.I),
+    "age": re.compile(r"\b(i'?m|i am|age|aged|main)\s*\d{2}\b(?!\s*(k|lakh|%|,\d))|\b\d{2}\s*(years old|yrs old|saal)", re.I),
+    "monthly_income": re.compile(r"\b(income|salary|take[- ]?home|earn\w*|kamat[aie])\b\D{0,25}\d", re.I),
+    "existing_emi": re.compile(r"\b(existing|current|running|paying|home loan|car)\s+emis?\b|\bemis?\s+(of\s+)?(rs\.?\s*|₹\s*)?\d"
+                               r"|\bno (other |existing )?emis?\b|\bkoi emi nahi\b", re.I),
+}
+
+
+def _missed_details(text: str, lead: Lead) -> list[str]:
+    """Fields the customer's message states that are neither saved nor waiting for confirmation."""
+    t = text.replace("\u2019", "'")
+    pending = _unconfirmed(lead)
+    return [k for k, rx in _DETAIL_PATTERNS.items()
+            if rx.search(t) and lead.fact(k) in (None, "") and k not in pending]
+
 
 def _history(conv: Conversation) -> list[dict]:
     msgs = [m for m in conv.messages if m.role in ("user", "assistant") and m.content]
@@ -652,14 +673,18 @@ def handle_message(s, lead: Lead, text: str) -> dict:
             if res.tool_calls:
                 saved_facts = True  # it engaged its tools this turn; only a turn with no tool use at all is suspect
             if not res.tool_calls:
-                if must_save_facts and not saved_facts and not nudged:
+                missed = _missed_details(text, lead) if not nudged else []
+                if not nudged and (missed or (must_save_facts and not saved_facts)):
                     # Safety net: the model answered without recording what the customer told it. Facts that are
                     # never saved can't be checked for contradictions or used for eligibility.
                     nudged = True
                     events.append("save_facts_nudge")
+                    log_event(s, lead.id, "save_facts_nudge", missed=missed)
+                    which = f" (looks like: {', '.join(missed)})" if missed else ""
                     messages.append({"role": "user", "content": "[System check - not from the customer] The customer's "
-                                     "last message contains details about them. Call update_lead_profile with those "
-                                     "details now, then reply to the customer."})
+                                     f"last message contains details about them that are not saved yet{which}. Call "
+                                     "update_lead_profile with what they actually said, then reply to the customer. "
+                                     "If a figure is about another lender's offer, not their own need, don't save it."})
                     continue
                 reply = res.content
                 break
@@ -685,7 +710,9 @@ def handle_message(s, lead: Lead, text: str) -> dict:
         customer_side = "\n".join(str(m.get("content") or "") for m in messages if m["role"] in ("user", "tool")) + \
             "\n" + "\n".join(json.dumps(m.tool_data, default=str) for m in conv.messages
                               if m.role == "tool" and m.tool_data)
-        grounding = (messages[0]["content"], customer_side)
+        # Facts: this turn's prompt plus the whole knowledge base (earlier turns' prompts retrieved other facts).
+        kb_text = "\n".join(f"{i.title}: {i.text}" for i in s.query(knowledge.KnowledgeItem).all())
+        grounding = (messages[0]["content"] + "\n" + kb_text, customer_side)
         flagged, flag_reason = False, None
         violations = guardrails.check_reply(reply, *_rate_bounds(s), _competitors(s), grounding)
         if violations:

@@ -71,6 +71,40 @@ class MoneyGrounding(unittest.TestCase):
                          ["999", "11,122", "5,00,000", "22,80,000", "75,00,000", "12,50,00,000"])
 
 
+class TimelineGrounding(unittest.TestCase):
+    FACTS = "Disbursal: money in the bank within 24 hours of approval. Tenure 12 to 96 months. Age 21 to 80 years."
+    TOOLS = '{"message_for_customer": "A loan specialist will contact you within 4 working hours."}'
+
+    def bad(self, reply):
+        return guardrails.ungrounded_durations(reply, self.FACTS, "Customer: EMI for 3 years please?\n" + self.TOOLS)
+
+    def test_catches_changed_or_invented_timelines(self):
+        self.assertEqual(self.bad("A specialist will contact you within 4 working days."), ["4 working days"])
+        self.assertEqual(self.bad("Interest-only for the first 18 months."), ["18 months"])
+        self.assertEqual(self.bad("You'll hear back in 2 days."), ["2 days"])
+
+    def test_accepts_stated_timelines(self):
+        for ok in ["A specialist will contact you within 4 working hours.", "Funds usually arrive within 1 day.",
+                   "For 36 months the EMI is Rs. 16,607.", "Tenure can be up to 96 months (8 years).",
+                   "You must be 21 to 80 years old.", "A specialist will call within one working day."]:
+            self.assertEqual(self.bad(ok) if "one working day" not in ok else
+                             guardrails.ungrounded_durations(ok, self.FACTS + " within one working day"), [], ok)
+
+
+class MissedDetails(unittest.TestCase):
+    def test_details_stated_but_not_saved(self):
+        from app.agent import UNCONFIRMED, _missed_details
+        from app.db import Lead
+        lead = Lead(profile={"loan_amount": {"value": 500000}})
+        msg = "I'm 31, salaried, take home 85,000 a month, existing EMI 6,000 for a car, CIBIL 790. Need 5 lakh."
+        self.assertEqual(_missed_details(msg, lead), ["cibil_score", "age", "monthly_income", "existing_emi"])
+        lead.profile = {UNCONFIRMED: {"value": {"monthly_income": {"earlier": 55000, "new": 85000}}}}
+        self.assertNotIn("monthly_income", _missed_details(msg, lead))
+        self.assertEqual(_missed_details("ICICI offered me 11% for 4 lakh", Lead(profile={})), ["loan_amount"])
+        self.assertEqual(_missed_details("EMI kitni hogi 2 saal ke liye?", Lead(profile={})), [])
+        self.assertEqual(_missed_details("What is your interest rate?", Lead(profile={})), [])
+
+
 class ReportFormatting(unittest.TestCase):
     def test_indian_grouping_of_model_text(self):
         from app.reporting import indian_grouping
@@ -86,6 +120,12 @@ class ReportFormatting(unittest.TestCase):
         self.assertFalse(_off_policy("2 discount requests were declined; the agent cannot give discounts."))
         self.assertFalse(_off_policy("Follow up with the 5 qualified leads."))
         self.assertFalse(_off_policy("The system recorded 2 discount requests and 1 wants_discount intent."))
+
+
+    def test_purpose_categories(self):
+        from app.reporting import purpose_category
+        self.assertEqual([purpose_category(x) for x in ["sister's wedding", "Diwali shopping", "stock purchase"]],
+                         ["wedding", "other", "business"])
 
 
 class ConflictBlock(unittest.TestCase):
