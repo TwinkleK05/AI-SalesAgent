@@ -7,39 +7,32 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
-<div class="notice-bar"><b>Demo project</b> built for an assignment · not affiliated with Bajaj Finserv · all customer data is synthetic</div>
+<body class="landing">
+<div class="notice-bar"><b>Demo project</b> · not affiliated with Bajaj Finserv<span class="hide-sm"> · synthetic data</span></div>
 
 <header class="nav">
   <div class="brandline"><div class="logo">R</div><div><b>Riya</b><span>AI personal loan assistant</span></div></div>
   <span class="demo-tag">Demo</span>
   <div class="spacer"></div>
-  <nav class="links"><a class="btn ghost hide-sm" href="#how">How it works</a><a class="btn" href="/dashboard">Sales dashboard &rarr;</a></nav>
+  <nav class="links"><button type="button" class="ghost" id="howOpen">How it works</button><a class="btn" href="/dashboard">Dashboard &rarr;</a></nav>
 </header>
 
-<section class="hero">
+<main class="hero">
   <div class="hero-inner">
     <div>
-      <span class="eyebrow"><span class="dot">New</span> Talk or type: voice works in Chrome and Edge</span>
+      <span class="eyebrow"><span class="dot">New</span> Type or talk to Riya</span>
       <h1>Your personal loan,<br><span class="grad">sorted in one chat.</span></h1>
-      <p class="lead">Riya answers your questions, checks your eligibility, works out your exact EMI and helps you apply, in minutes and in plain language.</p>
+      <p class="lead">Eligibility, your exact EMI and the application, in minutes.</p>
       <div class="facts">
         <div class="fact"><b>&#8377;75 lakh</b><span>loans up to*</span></div>
         <div class="fact"><b>8 years</b><span>tenure up to*</span></div>
         <div class="fact"><b>No collateral</b><span>or guarantor*</span></div>
       </div>
-      <ul class="ticks">
-        <li>Instant eligibility check and the most you can comfortably borrow</li>
-        <li>Exact EMI for any amount and tenure, calculated, never guessed</li>
-        <li>Stop all messages at any time: just say so</li>
-      </ul>
-      <p class="fineprint" style="margin-top:16px">*Indicative, from public information on the Bajaj Finserv Personal Loan. Final terms are decided by the lender.</p>
+      <p class="fineprint">*Indicative, from public information. Final terms are set by the lender.</p>
     </div>
 
     <div class="form-card">
-      <div class="agent-strip"><div class="logo">R</div><p><b>Hi, I'm Riya.</b> Tell me a little about what you need and I'll take it from there.</p></div>
-      <h2 style="margin-top:16px">Check your eligibility</h2>
-      <p class="sub">Takes under a minute. No credit check at this stage.</p>
+      <div class="card-head"><div class="logo">R</div><div><h2>Check your eligibility</h2><p class="sub">Under a minute · no credit check</p></div></div>
       <form id="f" novalidate>
         <div class="form-row one"><div><label for="name">Full name *</label><input id="name" name="name" required minlength="2" maxlength="120" placeholder="e.g. Ananya Rao" autocomplete="name"></div></div>
         <div class="form-row"><div><label for="phone">Mobile</label><input id="phone" name="phone" placeholder="+91" maxlength="32" autocomplete="tel"></div>
@@ -49,48 +42,34 @@
             <select id="purpose" name="loan_purpose"><option value="">Select</option><option>wedding</option><option>medical emergency</option>
               <option>home renovation</option><option>travel</option><option>debt consolidation</option><option>education</option><option>other</option></select></div></div>
         <div class="form-row one"><div><label for="ch">Preferred contact</label><select id="ch" name="preferred_channel"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option><option value="call">Phone call</option></select></div></div>
-        <label class="consent"><input type="checkbox" name="consent" checked> I agree to be contacted about this enquiry. I can opt out at any time.</label>
+        <label class="consent"><input type="checkbox" name="consent" checked> I agree to be contacted about this enquiry. I can opt out any time.</label>
         <button class="primary big" type="submit" id="go">Start chat with Riya &rarr;</button>
         <div class="error-msg" id="err" role="alert"></div>
       </form>
     </div>
   </div>
-</section>
+</main>
 
-<section class="section" id="how">
-  <h2>How it works</h2>
-  <p class="intro">One conversation from question to application, with a human specialist whenever you need one.</p>
-  <div class="steps">
-    <div class="step"><div class="n">1</div><h3>Tell Riya what you need</h3><p>Amount, purpose and a few details about your income. Type or speak.</p></div>
-    <div class="step"><div class="n">2</div><h3>See what you qualify for</h3><p>An instant pre-check, the loan type that fits you, and the exact EMI.</p></div>
-    <div class="step"><div class="n">3</div><h3>Apply in the chat</h3><p>Riya starts your application and reminds you about documents. A specialist steps in when needed.</p></div>
-  </div>
-</section>
-
-<section class="section" style="padding-top:0">
-  <h2>What this demo shows</h2>
-  <p class="intro">An end-to-end AI sales agent: from lead to conversation, follow-up and a daily management report.</p>
-  <div class="features">
-    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
-      <h3>Qualifies and sells</h3><p>Asks the right questions, recommends the right loan variant, handles objections and creates applications.</p></div>
-    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M14 10h2M8 14h2M14 14h2M8 18h8"/></svg></div>
-      <h3>Exact numbers</h3><p>EMI and eligibility come from calculators, and product facts from an editable knowledge base.</p></div>
-    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-      <h3>Guardrails</h3><p>No unauthorised discounts, no promised approvals, no competitor numbers, and an instant opt-out.</p></div>
-    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
-      <h3>Autonomous follow-ups</h3><p>Who, when and on which channel, with consent, quiet hours and stop rules.</p></div>
-    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></div>
-      <h3>Automatic failover</h3><p>If one AI provider fails, the next answers. If all fail, the customer still gets a callback.</p></div>
-    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></div>
-      <h3>Daily AI report</h3><p>Funnel, objections, demand and lost sales, with recommended actions, delivered every morning.</p></div>
-  </div>
-  <div class="eval-box"><div><b>Evaluating this project?</b> The sales dashboard has the leads, transcripts with tool calls, follow-up outbox, reports, evaluations and failure-simulation controls.</div>
-    <div class="spacer"></div><a class="btn primary" href="/dashboard">Open the dashboard &rarr;</a></div>
-</section>
-
-<footer class="footer">Demo project for an assignment. Not affiliated with Bajaj Finserv. Product information is indicative and taken from public sources.</footer>
+<dialog class="how" id="how" aria-labelledby="howTitle">
+  <div class="dlg-head"><h2 id="howTitle">How it works</h2><button type="button" class="ghost x" id="howClose" aria-label="Close">&times;</button></div>
+  <ol class="how-steps">
+    <li><span class="n">1</span><div><b>Tell Riya what you need</b><span>Type or speak, in plain language.</span></div></li>
+    <li><span class="n">2</span><div><b>See what you qualify for</b><span>Instant eligibility and your exact EMI.</span></div></li>
+    <li><span class="n">3</span><div><b>Apply in the chat</b><span>A specialist steps in whenever needed.</span></div></li>
+  </ol>
+  <div class="dlg-label">Behind the scenes</div>
+  <div class="tags"><span>EMI calculator</span><span>Guardrails</span><span>Consent-aware follow-ups</span><span>Model failover</span><span>Daily AI report</span></div>
+  <a class="btn primary big" href="/dashboard">Open the sales dashboard &rarr;</a>
+</dialog>
 
 <script>
+const $how = document.getElementById('how');
+document.getElementById('howOpen').addEventListener('click', () => $how.showModal());
+document.getElementById('howClose').addEventListener('click', () => $how.close());
+$how.addEventListener('click', e => {  // a click on the dimmed area outside the box closes it
+  const r = $how.getBoundingClientRect();
+  if (e.target === $how && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $how.close();
+});
 const $err = document.getElementById('err'), $go = document.getElementById('go');
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();

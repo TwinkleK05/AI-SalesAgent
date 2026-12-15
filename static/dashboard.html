@@ -19,7 +19,7 @@
     <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>Product &amp; policy</button>
     <button data-tab="audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Audit trail</button>
   </nav>
-  <div class="side-foot">Demo project · not affiliated with Bajaj Finserv.<br>All leads are synthetic; follow-ups go to a simulated outbox.</div>
+  <div class="side-foot">Demo · not affiliated with Bajaj Finserv<br>Synthetic leads · simulated outbox</div>
 </aside>
 <div class="main">
 <header class="dash-head">
@@ -57,20 +57,20 @@
 </div>
 
 <div class="page" id="followups" hidden>
-  <div class="hint">Every follow-up the agent or engine scheduled, sent, routed to a human or cancelled (with the reason). "Sent" messages go to this simulated outbox: no real person is contacted.</div>
+  <div class="hint">Every follow-up: scheduled, sent, passed to a human or cancelled, with the reason. Nothing reaches a real person: this is a simulated outbox.</div>
   <div class="panel table-wrap"><table class="t" id="fuTable"></table></div>
 </div>
 
 <div class="page" id="reports" hidden>
   <div class="row-actions"><button id="btnReport2" class="primary">Generate report now</button>
-    <span class="small muted">The scheduler also generates one every morning at 09:00 IST and delivers it as a GitHub issue (and by email when SMTP is set).</span></div>
+    <span class="small muted">Also generated every day at 09:00 IST and posted as a GitHub issue.</span></div>
   <div class="panel table-wrap"><table class="t" id="repTable"></table></div>
 </div>
 
 <div class="page" id="ai" hidden>
   <div class="panels">
     <div class="panel"><h3>Failure simulation</h3>
-      <p class="small muted">Make providers fail on purpose to show automatic failover and graceful degradation.</p>
+      <p class="small muted">Make providers fail on purpose to see the automatic failover.</p>
       <div class="row-actions"><button data-fail="">Normal</button><button data-fail="groq">Groq down</button><button data-fail="groq,gemini">All models down</button></div>
       <div id="failState" class="small"></div>
       <table class="t" id="provTable" style="margin-top:10px"></table>
@@ -96,7 +96,7 @@
     <div class="panel"><h3>Sales policy (JSON)</h3><textarea id="policy" rows="22" style="font-family:Consolas,monospace;font-size:12px"></textarea>
       <button id="savePolicy" class="primary" style="margin-top:8px">Save policy</button></div>
     <div class="panel"><h3>Lead ingestion</h3>
-      <p class="small muted">Upload a CSV (columns: name, phone, email, city, age, employment_type, monthly_income, loan_amount, loan_purpose, source, preferred_channel, language, consent). Inbound web leads arrive through the form on the customer site or <code>POST /api/leads</code>.</p>
+      <p class="small muted">CSV columns: name, phone, email, city, age, employment_type, monthly_income, loan_amount, loan_purpose, source, preferred_channel, language, consent.</p>
       <input type="file" id="csv" accept=".csv"><button id="upload" style="margin-top:8px">Upload leads</button><div id="uploadOut" class="small"></div></div>
   </div>
 </div>
@@ -157,7 +157,7 @@ function kv(el, obj) {
 
 async function loadOverview() {
   const m = await api('/api/admin/metrics');
-  $('updated').textContent = `Updated ${m.generated_at_ist} IST · Bajaj Finserv Personal Loans (demo)`;
+  $('updated').textContent = `Updated ${m.generated_at_ist} IST`;
   const f = m.funnel, c = m.conversion, ai = m.ai;
   const tiles = [['Leads', f.ingested], ['Engaged', f.engaged], ['Qualified', f.qualified], ['Applications', f.application_created],
     ['Lead to application', c.overall_lead_to_application_pct + '%'], ['Waiting for a human', m.leads.needs_human_open],
