@@ -198,7 +198,8 @@ def _conflict_raised_before(s, lead: Lead, key: str) -> bool:
 # Fields models tend to fill in with assumptions. Accept them only if the customer said something about them.
 _EVIDENCE = {
     "employment_type": re.compile(r"salar|self[- ]?employ|business|shop|job|work|employ|company|firm|freelanc|"
-                                  r"profession|doctor|engineer|teacher|consult|naukri|kaam|office", re.I),
+                                  r"profession|doctor|engineer|teacher|consult|naukri|kaam|office|"
+                                  r"\b(i|we) (run|own|have) (a|an|my|our)\b|pharmacy|store|clinic|practice|dukaan", re.I),
     "existing_emi": re.compile(r"emi|loan|no other|none|nothing|nil|zero|credit card|don'?t have|do not have|kist", re.I),
 }
 
@@ -510,7 +511,8 @@ RULES (never break):
 - Never invent numbers. Product numbers come only from PRODUCT FACTS, lookup_product_info or tool results.
   This includes durations, periods, timelines and limits: if a fact does not give one, say the loan agreement
   or the lender confirms it. Rates are indicative: the lender sets the final rate after credit assessment.
-- Never promise approval. Never claim to be human.
+- Never promise approval. Never claim to be human. Say a customer is eligible or qualifies only after an
+  eligibility result in this conversation says so, and describe their rate only from that result.
 - Discounts: you cannot reduce the rate or waive fees. If asked, call request_discount and follow its guidance.
 - Competitors: {policy.get('competitors', {}).get('rule', '')}
 - If information conflicts with what the customer said earlier, ask which is correct (the tool tells you).

@@ -27,7 +27,7 @@ qualifies leads with exact eligibility and EMI tools, recommends a variant, pers
 objections, retrieves product facts, opens applications, schedules callbacks, remembers earlier conversations,
 escalates to a human, and respects opt-outs. Conversations are model-driven with tools, not scripts or decision trees.
 
-**Around the agent:** guardrails on every reply · automatic Groq → Groq → Gemini failover · per-conversation
+**Around the agent:** guardrails on every reply · automatic Groq → Groq → Gemini → Gemini failover · per-conversation
 analysis and lead scoring · autonomous follow-up engine (consent, quiet hours, stop rules) · AI-written daily
 report · evaluation suite with an AI judge · live-editable product facts and sales policy · failure simulation ·
 full audit trail.

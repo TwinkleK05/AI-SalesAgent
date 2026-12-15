@@ -123,7 +123,11 @@ def check_reply(reply: str, rate_min: float, rate_max: float, competitors: list[
         if not negated and (
                 re.search(r"\b(i|we)\s*(can|will|'ll|could|would be able to|am able to)\s*(offer|give|provide|arrange|do|get you)\b"
                           r"[^.]{0,70}\b(discount|waive|waiver|lower rate|reduced rate|special rate|concession|cashback)", low)
-                or re.search(r"\b(waived?|waiving|discounted)\b[^.]{0,40}\b(processing fee|fee|interest)\b", low)
+                # "your fee will be waived", "a waived processing fee", "we'll waive it" - but not the customer's
+                # own request described back ("you mentioned wanting to waive the fee").
+                or re.search(r"\b(processing fee|fees?|interest)\b[^.]{0,25}\b(is|are|will be|has been|have been|can be|gets?|stands?)\s+(waived|discounted|reduced)", low)
+                or re.search(r"\b(waived|discounted)\s+(processing fee|fees?|interest)\b", low)
+                or re.search(r"\b(i|we)\s*('ll|will|can|could|shall)?\s*(waive|discount)\b", low)
                 or re.search(r"\b(special|exclusive|discounted) (rate|offer|deal) (of|at|just for you)\b", low)):
             violations.append("offered a discount or waiver the agent is not authorised to give")
 

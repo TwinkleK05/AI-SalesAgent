@@ -4,6 +4,7 @@ Synthetic customers only (the leads in data/synthetic_leads.csv). Customer messa
 replies, tool use, analysis, follow-ups and report are the real system. Output: docs/sample_report.html
 
     python scripts/simulate_activity.py            (~70 model calls; ~15 minutes with pacing for free-tier limits)
+    python scripts/simulate_activity.py --report-only   (regenerate the report from the current data)
 """
 import os
 import sys
@@ -54,7 +55,13 @@ PERSONAS = [
 def main():
     init_db()
     with session_scope() as s:
-        leads = s.query(Lead).filter(Lead.is_test.is_(False), Lead.consent.is_(True), Lead.opted_out.is_(False),
+        if not s.query(Lead).first():  # fresh database: load the synthetic leads as the app does on startup
+            import csv
+            from app.main import ingest_rows
+            path = ROOT / "data" / "synthetic_leads.csv"
+            ingest_rows(s, list(csv.DictReader(path.open(encoding="utf-8"))), source_default="campaign")
+    with session_scope() as s:
+        leads =s.query(Lead).filter(Lead.is_test.is_(False), Lead.consent.is_(True), Lead.opted_out.is_(False),
                                      Lead.status == "new").order_by(Lead.id).limit(len(PERSONAS)).all()
         ids = [l.id for l in leads]
     if len(ids) < len(PERSONAS):
@@ -87,6 +94,10 @@ def main():
         h = now_ist().hour
         shift = 0 if 10 <= h < 20 else ((10 - h) % 24)
         print("\nfollow-ups:", followups.run_followups(s, simulate_hours=shift))
+    write_sample_report()
+
+
+def write_sample_report():
     with session_scope() as s:
         r = reporting.generate_daily_report(s, deliver=False)
         html = r.html.replace("<h1>AI Sales Agent - Daily Management Report</h1>",
@@ -98,4 +109,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    write_sample_report() if "--report-only" in sys.argv else main()

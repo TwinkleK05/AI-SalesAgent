@@ -14,7 +14,7 @@ from datetime import timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-from . import config, llm
+from . import config, llm, loans
 from .config import now_ist, utcnow
 from .db import Application, Conversation, Event, FollowUp, Lead, LLMCall, Message, Report
 
@@ -66,15 +66,19 @@ def compute_metrics(s, since_hours: int = 24) -> dict:
 
     by_provider = {}
     for c in calls:
-        p = by_provider.setdefault(f"{c.provider}:{c.model}", {"calls": 0, "ok": 0, "fallback": 0, "lat": []})
+        p = by_provider.setdefault(f"{c.provider}:{c.model}", {"calls": 0, "ok": 0, "fallback": 0, "lat": [],
+                                                              "failures": Counter()})
         p["calls"] += 1
+        if not c.success:
+            p["failures"][_failure_kind(c.error)] += 1
         p["ok"] += c.success
         p["fallback"] += c.was_fallback and c.success
         if c.success:
             p["lat"].append(c.latency_ms)
     providers = {k: {"calls": v["calls"], "success_rate_pct": _pct(v["ok"], v["calls"]),
                      "served_as_fallback": v["fallback"],
-                     "median_latency_ms": int(statistics.median(v["lat"])) if v["lat"] else None}
+                     "median_latency_ms": int(statistics.median(v["lat"])) if v["lat"] else None,
+                     "failures_by_reason": dict(v["failures"])}
                  for k, v in by_provider.items()}
 
     top_leads = sorted([l for l in leads if not l.opted_out and l.status not in ("lost", "not_eligible",
@@ -136,6 +140,25 @@ def compute_metrics(s, since_hours: int = 24) -> dict:
     }
 
 
+def _failure_kind(error: str | None) -> str:
+    e = (error or "").lower()
+    for kind in ("simulated", "rate_limited", "timeout", "auth", "not_found", "bad_request", "server"):
+        if kind in e:
+            return kind
+    return "429_rate_limited" if "429" in e else "other"
+
+
+_WESTERN = re.compile(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?!\d|,\d)")
+
+
+def indian_grouping(text: str) -> str:
+    """Regroup amounts a model wrote the Western way (800,000 -> 8,00,000). Same value, Indian format."""
+    def fix(m):
+        n = int(m.group(0).replace(",", ""))
+        return loans.inr(n) if n >= 100000 else m.group(0)
+    return _WESTERN.sub(fix, text)
+
+
 def rule_insights(m: dict) -> str:
     out = ["### Highlights"]
     f, c = m["funnel"], m["conversion"]
@@ -150,8 +173,9 @@ def rule_insights(m: dict) -> str:
     if m["leads"]["needs_human_open"]:
         out.append(f"- {m['leads']['needs_human_open']} leads are waiting for a human specialist. Clear this queue first.")
     if m["risk_and_compliance"]["discount_requests"]:
-        out.append(f"- {m['risk_and_compliance']['discount_requests']} discount requests. Consider an approved, "
-                   "rule-based offer (e.g. fee concession for CIBIL 780+) so the agent can close without escalating.")
+        out.append(f"- {m['risk_and_compliance']['discount_requests']} discount requests. Policy decision for "
+                   "management: an approved, rule-based offer (e.g. fee concession for CIBIL 780+) would let the agent "
+                   "close without escalating.")
     if m["ai"]["fallback_served"]:
         out.append(f"- Backup model served {m['ai']['fallback_served']} calls. Check the primary model's quota.")
     out.append("_(Rule-based insights: the AI analyst was unavailable.)_")
@@ -166,19 +190,82 @@ def ai_insights(s, m: dict) -> str:
 ### Problems (what is going wrong, with evidence)
 ### Recommended actions (3-5 specific actions, each tied to a metric it should move)
 Be concrete and short. Use only numbers present in the data; do not invent any. If the data is small, say so.
+Write money the Indian way (Rs. 8,00,000 or Rs. 8 lakh).
+Context for reading the data:
+- Model failures with reason rate_limited are free-tier quota limits, not poor model quality; the router already
+  moves to the next model automatically. Judge models by success when they had quota and by reply latency.
+- The agent may not give discounts, waive fees or promise approval. Recommend actions the team can take within that
+  policy. If you suggest changing the policy itself (e.g. an approved fee concession), label it "policy decision".
 
 METRICS:
 {json.dumps(m, default=str)[:12000]}"""
-    res = llm.chat([{"role": "user", "content": prompt}], tier="main", purpose="report", temperature=0.3, max_tokens=1200, db=s)
-    return res.content
+    messages = [{"role": "user", "content": prompt}]
+    # Generous limit: some models spend part of it on hidden reasoning before writing.
+    res = llm.chat(messages, tier="main", purpose="report", temperature=0.3, max_tokens=4000, db=s)
+    text = res.content
+    if not _complete(text):  # cut off or sections missing: one more try, then the caller uses rule-based insights
+        res = llm.chat(messages, tier="main", purpose="report_retry", temperature=0.3, max_tokens=6000, db=s)
+        text = res.content
+        if not _complete(text):
+            raise llm.LLMUnavailable("AI report incomplete twice")
+    if _off_policy(text):  # one corrective retry, as for customer replies
+        res = llm.chat(messages + [{"role": "assistant", "content": text}, {"role": "user", "content":
+                       "Policy check: the agent cannot offer discounts, fee waivers, special rates or limited-time "
+                       "offers. Rewrite the report: drop those suggestions, or keep one only if it is clearly labelled "
+                       "\"policy decision\" for management. Return the full report only."}],
+                       tier="main", purpose="report_retry", temperature=0.2, max_tokens=4000, db=s)
+        text = res.content if _complete(res.content) else text
+        if _off_policy(text):
+            text = ("**Note:** a suggestion below involves a discount or waiver, which the current sales policy does "
+                    "not allow. Treat it as a question for management, not an action.\n\n" + text)
+    return indian_grouping(text)
+
+
+def _complete(text: str | None) -> bool:
+    """All four sections present and the last one has content (catches replies cut off by the token limit)."""
+    low = (text or "").lower()
+    heads = [low.find(h) for h in ("highlights", "patterns", "problems", "recommended actions")]
+    return all(i >= 0 for i in heads) and len(low[heads[-1]:].strip()) > 80
+
+
+_OFFER = re.compile(r"\b(waive[rds]?|waiving|discount(ed|s)?|concession|cashback|limited[- ]time|special rate|"
+                    r"lower(ed)? rate|rate cut|fee reduction|pre-?approved)\b", re.I)
+
+
+def _off_policy(text: str) -> bool:
+    """A recommendation that relies on a discount/waiver must be labelled as a policy decision."""
+    for line in text.splitlines():
+        # Counting what customers asked for ("2 discount requests", intent "wants_discount") is not an offer.
+        low = re.sub(r"\b(discount|waiver|concession)s?[_ -](requests?|asks?|requested)\b|\bwants?[_ ]discounts?\b",
+                     "", line.lower())
+        if _OFFER.search(low) and "policy decision" not in low and not re.search(
+                r"\b(no|not|without|cannot|can't|never|avoid|request(s|ed)?|asked)\b[^.]{0,40}" + _OFFER.pattern, low):
+            return True
+    return False
 
 
 def _md_to_html(md: str) -> str:
-    out, in_list = [], False
+    """Small Markdown subset for the model's insights: headings, bullets, bold/italic, tables."""
+    out, in_list, table_rows = [], False, []
+
+    def flush_table():
+        if table_rows:
+            head, *body = table_rows
+            out.append("<table><tr>" + "".join(f"<th>{c}</th>" for c in head) + "</tr>" +
+                       "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in body) + "</table>")
+            table_rows.clear()
+
     for line in md.splitlines():
         t = html.escape(line.strip())
         t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
-        t = re.sub(r"_(.+?)_", r"<i>\1</i>", t)
+        t = re.sub(r"(?<![\w])_(.+?)_(?![\w])", r"<i>\1</i>", t)
+        t = re.sub(r"(?<![\w*])\*(?=\S)(.+?)(?<=\S)\*(?![\w*])", r"<i>\1</i>", t)
+        if t.startswith("|") and t.endswith("|"):
+            cells = [c.strip() for c in t.strip("|").split("|")]
+            if not all(re.fullmatch(r":?-{2,}:?", c) for c in cells):  # skip the |---| separator row
+                table_rows.append(cells)
+            continue
+        flush_table()
         if t.startswith("- ") or t.startswith("* "):
             if not in_list:
                 out.append("<ul>")
@@ -188,10 +275,11 @@ def _md_to_html(md: str) -> str:
         if in_list:
             out.append("</ul>")
             in_list = False
-        if t.startswith("### ") or t.startswith("## "):
+        if t.startswith("#"):
             out.append(f"<h3>{t.lstrip('#').strip()}</h3>")
         elif t:
             out.append(f"<p>{t}</p>")
+    flush_table()
     if in_list:
         out.append("</ul>")
     return "\n".join(out)
@@ -209,7 +297,7 @@ def render_html(m: dict, insights_md: str) -> str:
 
     funnel_rows = "".join(
         f"<tr><td>{k.replace('_', ' ').title()}</td><td style='text-align:right'>{v}</td>"
-        f"<td><div style='background:#1f6feb;height:10px;width:{max(2, int(200 * v / max(1, f['ingested'])))}px'></div></td></tr>"
+        f"<td><div style='background:#2370cd;border-radius:0 4px 4px 0;height:10px;width:{max(2, int(200 * v / max(1, f['ingested'])))}px'></div></td></tr>"
         for k, v in f.items())
     leads_rows = "".join(f"<tr><td>{html.escape(l['name'])}</td><td>{l['status']}</td><td>{l['disposition'] or '-'}</td>"
                          f"<td style='text-align:right'>{l['score']:.0f}</td><td>{'yes' if l['needs_human'] else ''}</td></tr>"
@@ -229,7 +317,7 @@ td,th{{border-bottom:1px solid #eee;padding:5px 10px;font-size:14px;text-align:l
 <div class="kpi"><b>{c['overall_lead_to_application_pct']}%</b>Lead to application</div>
 <div class="kpi"><b>{ai['reply_latency_ms']['median'] or '-'} ms</b>Median reply time</div>
 <div class="kpi"><b>Rs. {ai['cost']['per_conversation_inr'] if ai['cost']['per_conversation_inr'] is not None else '-'}</b>AI cost / conversation*</div></div>
-<h2>Insights and recommended actions</h2>{_md_to_html(insights_md)}
+<h2>Insights and recommended actions</h2><div class="note">Written by the AI analyst from the metrics in this report; targets are its suggestions. Every table below is computed directly from the database.</div>{_md_to_html(insights_md)}
 <h2>Funnel</h2><table>{funnel_rows}</table>
 <h2>Objections</h2>{table(m['objections'], 'Objection')}
 <h2>Dispositions</h2>{table(m['dispositions'], 'Disposition')}

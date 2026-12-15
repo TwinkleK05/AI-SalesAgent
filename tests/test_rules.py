@@ -17,6 +17,9 @@ class Guardrails(unittest.TestCase):
     def test_flags_violations(self):
         self.assertTrue(any("rate" in v for v in check("Your interest rate will be 8.5% p.a.")))
         self.assertTrue(any("discount" in v for v in check("I can waive the processing fee for you.")))
+        self.assertTrue(any("discount" in v for v in check("Good news, your processing fee will be waived.")))
+        self.assertTrue(any("discount" in v for v in check("We'll waive it this once.")))
+        self.assertTrue(any("discount" in v for v in check("You get a discounted interest rate today.")))
         self.assertTrue(any("approval" in v for v in check("Your loan is approved!")))
         self.assertTrue(any("competitor" in v for v in check("HDFC Bank charges 10.5% so we are cheaper.")))
         self.assertTrue(any("human" in v for v in check("I am a real person, not a bot.")))
@@ -27,6 +30,7 @@ class Guardrails(unittest.TestCase):
                    "I cannot waive the processing fee, but I can ask a specialist to review it.",
                    "Approval is not guaranteed; the lender decides.",
                    "The processing fee is up to 3.93% of the loan amount.",
+                   "Since you mentioned wanting to waive the processing fee, shall I connect you with a specialist?",
                    # curly apostrophe, as models often write it
                    "A CIBIL score of 650 is generally required, though the score alone doesn\u2019t guarantee approval."]:
             self.assertEqual(check(ok), [], ok)
@@ -65,6 +69,23 @@ class MoneyGrounding(unittest.TestCase):
     def test_indian_grouping(self):
         self.assertEqual([loans.inr(n) for n in (999, 11122, 500000, 2280000, 75_00_000, 12_50_00_000)],
                          ["999", "11,122", "5,00,000", "22,80,000", "75,00,000", "12,50,00,000"])
+
+
+class ReportFormatting(unittest.TestCase):
+    def test_indian_grouping_of_model_text(self):
+        from app.reporting import indian_grouping
+        self.assertEqual(indian_grouping("total Rs. 800,000, EMI 16,607, already 8,00,000; 1,234,567."),
+                         "total Rs. 8,00,000, EMI 16,607, already 8,00,000; 12,34,567.")
+
+
+    def test_off_policy_recommendations(self):
+        from app.reporting import _off_policy
+        self.assertTrue(_off_policy("Offer a limited-time rate or fee waiver (policy-allowed)."))
+        self.assertTrue(_off_policy("Push special pre-approved balance transfer offers."))
+        self.assertFalse(_off_policy("Offer a fee concession for CIBIL 780+ (policy decision)."))
+        self.assertFalse(_off_policy("2 discount requests were declined; the agent cannot give discounts."))
+        self.assertFalse(_off_policy("Follow up with the 5 qualified leads."))
+        self.assertFalse(_off_policy("The system recorded 2 discount requests and 1 wants_discount intent."))
 
 
 class ConflictBlock(unittest.TestCase):
