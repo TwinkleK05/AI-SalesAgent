@@ -3,7 +3,7 @@
 #   hourly      -> close idle chats (analysis) + run the follow-up engine
 #   09:00 IST   -> generate the daily management report and deliver it as a GitHub issue in this repository
 #                  (GitHub notifies the repository's watchers, the owner by default); also emailed if SMTP is set
-# Repository secrets needed: APP_URL (e.g. https://ai-sales-agent.onrender.com) and JOB_TOKEN.
+# Repository secrets needed: APP_URL (here https://ai-sales-agent-xts4.onrender.com) and JOB_TOKEN.
 # The issue is created with the workflow's own GITHUB_TOKEN, so delivery needs no other credentials.
 name: scheduler
 
