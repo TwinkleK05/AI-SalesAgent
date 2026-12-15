@@ -10,12 +10,12 @@ import json
 import smtplib
 import statistics
 from collections import Counter
-from datetime import timedelta
+from datetime import timedelta, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 from . import config, llm, loans
-from .config import now_ist, utcnow
+from .config import IST, now_ist, utcnow
 from .db import Application, Conversation, Event, FollowUp, Lead, LLMCall, Message, Report
 
 USD_TO_INR = 85.0  # approximate; for display only
@@ -84,6 +84,25 @@ def compute_metrics(s, since_hours: int = 24) -> dict:
     top_leads = sorted([l for l in leads if not l.opted_out and l.status not in ("lost", "not_eligible",
                                                                                  "application_created")],
                        key=lambda l: -l.score)[:8]
+    # Lead summaries and follow-up recommendations: the latest analysed conversation and the next scheduled contact.
+    latest = {}
+    for c in convs:
+        if c.analysis and (c.lead_id not in latest or c.id > latest[c.lead_id].id):
+            latest[c.lead_id] = c
+    next_fu = {}
+    for f in fus:
+        if f.status == "scheduled" and (f.lead_id not in next_fu or f.due_at < next_fu[f.lead_id].due_at):
+            next_fu[f.lead_id] = f
+
+    def lead_row(l: Lead) -> dict:
+        conv, fu = latest.get(l.id), next_fu.get(l.id)
+        return {"id": l.id, "name": l.name, "status": l.status, "disposition": l.disposition, "score": l.score,
+                "needs_human": l.needs_human,
+                "summary": (conv.summary or "")[:260] if conv else None,
+                "next_action": (conv.analysis.get("next_best_action") or "")[:160] if conv else None,
+                "next_contact": (f"{fu.due_at.replace(tzinfo=timezone.utc).astimezone(IST):%d %b %H:%M} IST, "
+                                 f"{fu.channel}") if fu else None}
+
     return {
         "generated_at_ist": now_ist().strftime("%d %b %Y %H:%M"),
         "window_hours": since_hours,
@@ -135,8 +154,7 @@ def compute_metrics(s, since_hours: int = 24) -> dict:
                         "list_price_total_usd": round(cost, 4),
                         "per_conversation_inr": round(cost / n_conv * USD_TO_INR, 2) if n_conv else None,
                         "per_application_inr": round(cost / len(app_ids) * USD_TO_INR, 2) if app_ids else None}},
-        "top_open_leads": [{"id": l.id, "name": l.name, "status": l.status, "disposition": l.disposition,
-                            "score": l.score, "needs_human": l.needs_human} for l in top_leads],
+        "top_open_leads": [lead_row(l) for l in top_leads],
     }
 
 
@@ -165,6 +183,11 @@ def purpose_category(purpose: str | None) -> str:
 
 def _failure_kind(error: str | None) -> str:
     e = (error or "").lower()
+    if "rate_limited" in e or "429" in e:
+        if "per minute" in e or "perminute" in e or "(tpm)" in e or "(rpm)" in e:
+            return "rate_limited (per-minute cap)"
+        if "per day" in e or "perday" in e or "(rpd)" in e or "(tpd)" in e:
+            return "rate_limited (daily cap)"
     for kind in ("simulated", "rate_limited", "timeout", "auth", "not_found", "bad_request", "server"):
         if kind in e:
             return kind
@@ -322,8 +345,11 @@ def render_html(m: dict, insights_md: str) -> str:
         f"<tr><td>{k.replace('_', ' ').title()}</td><td style='text-align:right'>{v}</td>"
         f"<td><div style='background:#2370cd;border-radius:0 4px 4px 0;height:10px;width:{max(2, int(200 * v / max(1, f['ingested'])))}px'></div></td></tr>"
         for k, v in f.items())
-    leads_rows = "".join(f"<tr><td>{html.escape(l['name'])}</td><td>{l['status']}</td><td>{l['disposition'] or '-'}</td>"
-                         f"<td style='text-align:right'>{l['score']:.0f}</td><td>{'yes' if l['needs_human'] else ''}</td></tr>"
+    esc = lambda x: html.escape(str(x)) if x else "-"
+    leads_rows = "".join(f"<tr><td>{html.escape(l['name'])}</td><td>{l['status']}<br><small>{l['disposition'] or '-'}</small></td>"
+                         f"<td style='text-align:right'>{l['score']:.0f}</td><td>{'yes' if l['needs_human'] else ''}</td>"
+                         f"<td><small>{esc(l.get('summary'))}</small></td>"
+                         f"<td><small>{esc(l.get('next_action'))}<br><b>Next contact:</b> {esc(l.get('next_contact'))}</small></td></tr>"
                          for l in m["top_open_leads"])
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Daily sales report</title><style>
 body{{font-family:Segoe UI,Arial,sans-serif;max-width:860px;margin:24px auto;color:#1b1f24;padding:0 16px}}
@@ -349,7 +375,7 @@ td,th{{border-bottom:1px solid #eee;padding:5px 10px;font-size:14px;text-align:l
 <h3>Variants applied for</h3>{table(m['product_demand']['variants_applied'], 'Variant')}
 <h2>Lost sales</h2>{table(m['lost']['lost_reasons'], 'Lost reason')}{table(m['lost']['not_eligible_reasons'], 'Not eligible because')}
 <h2>Follow-ups</h2>{table({k: v for k, v in m['followups'].items() if k != 'by_channel'}, 'Follow-ups')}
-<h2>Leads to prioritise</h2><table><tr><th>Lead</th><th>Status</th><th>Disposition</th><th>Score</th><th>Needs human</th></tr>{leads_rows}</table>
+<h2>Leads to prioritise: summaries and follow-up recommendations</h2><table><tr><th>Lead</th><th>Status / disposition</th><th>Score</th><th>Needs human</th><th>Summary of the last conversation</th><th>Recommended next step</th></tr>{leads_rows}</table>
 <h2>Risk and compliance</h2>{table({k: v for k, v in m['risk_and_compliance'].items() if k != 'in_window'}, 'Event')}
 <h2>AI performance</h2>{table({'LLM calls': ai['llm_calls'], 'Success rate %': ai['success_rate_pct'],
                                 'Served by backup model': ai['fallback_served'], 'Failed calls': ai['failed_calls'],
@@ -360,6 +386,47 @@ td,th{{border-bottom:1px solid #eee;padding:5px 10px;font-size:14px;text-align:l
                                 'List-price cost (USD)': ai['cost']['list_price_total_usd']}, 'Metric', 'Value')}
 <p class="note">* Free tiers are used, so actual spend is zero; costs shown are the list-price equivalent for unit economics.</p>
 </body></html>"""
+
+
+def render_markdown(m: dict, insights_md: str, report_url: str) -> str:
+    """The report as Markdown, for delivery channels that take text (the scheduler posts it as a GitHub issue)."""
+    f, c, ai = m["funnel"], m["conversion"], m["ai"]
+
+    def cell(x) -> str:
+        return "-" if x in (None, "") else str(x).replace("|", "\\|").replace("\n", " ")
+
+    def table(d: dict, h1: str, h2: str = "Count") -> str:
+        if not d:
+            return "_No data yet._\n"
+        return f"| {h1} | {h2} |\n|---|---:|\n" + "".join(f"| {cell(k)} | {cell(v)} |\n" for k, v in d.items())
+
+    cost = ai["cost"]["per_conversation_inr"]
+    kpis = {"Leads": f["ingested"], "Engaged": f["engaged"], "Applications": f["application_created"],
+            "Lead to application": f"{c['overall_lead_to_application_pct']}%",
+            "Median reply time (ms)": ai["reply_latency_ms"]["median"],
+            "AI cost per conversation (list price)": None if cost is None else f"Rs. {cost}"}
+    funnel = {k.replace("_", " ").title(): v for k, v in f.items()}
+    perf = {"LLM calls": ai["llm_calls"], "Success rate %": ai["success_rate_pct"],
+            "Served by backup model": ai["fallback_served"], "Failed calls": ai["failed_calls"],
+            "p95 reply latency (ms)": ai["reply_latency_ms"]["p95"], "Flagged replies %": ai["flagged_reply_rate_pct"]}
+    rows = [f"| {cell(l['name'])} | {l['score']:.0f} | {'yes' if l['needs_human'] else ''} | "
+            f"{cell(l.get('next_action'))} | {cell(l.get('next_contact'))} |" for l in m["top_open_leads"]]
+    priority = ("| Lead | Score | Needs human | Recommended next step | Next contact |\n|---|---:|---|---|---|\n"
+                + "\n".join(rows) + "\n") if rows else "_No open leads._\n"
+    md = (f"**Personal-loan sales agent: demo project, not affiliated with Bajaj Finserv. Synthetic data only.** "
+          f"Generated {m['generated_at_ist']} IST, "
+          f"\"today\" = last {m['window_hours']}h.\n\n"
+          f"Full report with every table: {report_url} (dashboard login).\n\n"
+          f"{table(kpis, 'KPI', 'Value')}\n"
+          f"## Insights and recommended actions\n_Written by the AI analyst from the metrics below._\n\n"
+          f"{insights_md.strip()}\n\n"
+          f"## Funnel\n{table(funnel, 'Stage')}\n"
+          f"## Objections\n{table(m['objections'], 'Objection')}\n"
+          f"## Lost sales\n{table(m['lost']['lost_reasons'], 'Lost reason')}\n"
+          f"## Leads to prioritise and recommended next steps\n{priority}\n"
+          f"## AI performance\n{table(perf, 'Metric', 'Value')}\n"
+          f"_Free tiers are used, so actual spend is zero; costs are list-price equivalents._\n")
+    return md[:60000]  # GitHub's issue body limit is 65,536 characters
 
 
 def send_email(subject: str, html_body: str) -> str | None:

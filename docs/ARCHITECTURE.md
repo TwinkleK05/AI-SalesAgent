@@ -18,7 +18,8 @@ flowchart LR
   S -->|09:00 IST| RP[Daily report]
   FU --> DB
   RP --> DB
-  RP --> EM[Email]
+  RP --> GI[GitHub issue: daily report delivery]
+  RP -.->|if SMTP set| EM[Email]
   D[Dashboard] <--> DB
 ```
 
@@ -32,7 +33,7 @@ flowchart LR
 | Guardrails | `app/guardrails.py` | Opt-out detection (no LLM needed); reply checks: rate range, discounts, approval promises, competitor numbers, claiming to be human, rupee amounts and timelines not backed by a tool result, fact or customer figure |
 | Analysis | `app/analysis.py` | Post-chat summary, intent, sentiment, objections, disposition, next action, lead score |
 | Follow-ups | `app/followups.py` | Who / when / channel / context / stop / human, with consent, quiet hours and caps |
-| Reporting | `app/reporting.py` | Metrics in code; AI-written insights; HTML report; email |
+| Reporting | `app/reporting.py` | Metrics in code; AI-written insights; HTML report; Markdown for delivery (GitHub issue), optional email |
 | Evaluation | `app/evals.py` | Knowledge accuracy suite and 8 conversation scenarios with rule checks and an AI judge |
 | Data | `app/db.py` | SQLAlchemy models; SQLite locally, Postgres (Neon) in production |
 | UI | `static/` | Customer site, chat (with browser speech input and read-aloud), sales dashboard |
@@ -60,7 +61,18 @@ flowchart LR
 | One analysis call per conversation | Free tiers allow ~100 requests/day per Groq model; classifying every message would burn the quota | Per-message intent/sentiment model: better real-time signals, 2x the calls |
 | Postgres on Neon | Render's free disk is wiped on restart; Render's free Postgres expires after 30 days | SQLite on disk (data loss), Supabase (similar) |
 | GitHub Actions as scheduler | Free; the free Render instance sleeps and can't run timers | Render cron jobs (paid), an always-on worker (paid) |
+| Daily report delivered as a GitHub issue | Free and needs no extra account or password; GitHub notifies the repository's watchers; the dashboard records where each report went | Gmail SMTP (built in, optional: needs an app password), Slack webhook |
 | Product facts in a database table | Product information can be changed live from the dashboard during an evaluation; the next reply uses it | Facts hard-coded in the prompt: needs a redeploy |
+
+## Deployment
+
+| Part | Where | Notes |
+|---|---|---|
+| Web app | Render free web service, Singapore (`render.yaml` blueprint) | Sleeps after 15 idle minutes; wakes in about a minute. Auto-deploys on every push to `main` |
+| Database | Neon Postgres free tier, Singapore (`ap-southeast-1`), pooled connection over TLS | Same region as the app, so each query is a few milliseconds |
+| Scheduler | GitHub Actions (`.github/workflows/scheduler.yml`) | Hourly: close idle chats, analyse them, run the follow-up engine. 09:00 IST: daily report, delivered as an issue |
+| Secrets | Render environment and GitHub Actions secrets | Never in the repository. Admin and job endpoints refuse to run with a missing or placeholder secret |
+| Models | Groq and Google AI Studio free tiers | No card on file anywhere |
 
 ## Data model (main tables)
 

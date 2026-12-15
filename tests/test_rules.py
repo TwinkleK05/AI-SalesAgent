@@ -130,6 +130,19 @@ class ReportFormatting(unittest.TestCase):
         self.assertEqual([purpose_category(x) for x in ["sister's wedding", "Diwali shopping", "stock purchase"]],
                          ["wedding", "other", "business"])
 
+    def test_failure_reasons_name_the_limit(self):
+        import httpx
+        from app.llm import _error_detail
+        from app.reporting import _failure_kind
+        groq = httpx.Response(429, json={"error": {"message": "Rate limit reached for model `m` in organization "
+                                                   "`org_x1` service tier `on_demand` on tokens per minute (TPM)"}})
+        detail = _error_detail(groq)
+        self.assertNotIn("org_x1", detail)
+        self.assertEqual(_failure_kind(f"HTTP 429 rate_limited: {detail}"), "rate_limited (per-minute cap)")
+        self.assertEqual(_failure_kind("HTTP 429 rate_limited: requests per day (RPD)"), "rate_limited (daily cap)")
+        self.assertEqual(_failure_kind("HTTP 429 rate_limited: quota exceeded"), "rate_limited")
+        self.assertEqual(_failure_kind("simulated outage (admin toggle)"), "simulated")
+
 
 class ConflictBlock(unittest.TestCase):
     def test_unconfirmed_eligibility_field_blocks_only_relevant_fields(self):

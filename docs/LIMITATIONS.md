@@ -14,6 +14,7 @@
 | Analysis cadence | Intent/sentiment/objections are extracted once per conversation, not per message | Saves free-tier quota | Lightweight per-message classifier for real-time routing |
 | Lead scoring | Transparent heuristic weights, not a trained model | No labelled outcome history exists for a new deployment | Train on real outcomes (application → sanction → repayment) and recalibrate monthly |
 | Scheduler | GitHub Actions cron can be delayed by several minutes; free Render instance takes ~1 minute to wake | Follow-ups and reports are not minute-critical | Always-on worker or managed queue |
+| Report delivery | The daily report is delivered as a GitHub issue in the (public) repository; email needs a Gmail app password, which is optional and not set in the live demo | Free, no extra account, and the data is synthetic; the full report and lead details stay behind the dashboard login | Email or Slack to named managers, with the report behind SSO |
 | Auth | Single admin password (HTTP Basic) | Demo | SSO, roles (agent / manager / compliance), audit of admin actions |
 | Data protection | Synthetic data only; no encryption-at-rest configuration beyond the provider's default | No real personal data | DPDP Act compliance: consent records, retention limits, PII masking in logs and prompts |
 | Concurrency | Single web instance; in-process circuit breaker state | Demo traffic | Shared state (Redis) for cooldowns and rate limits across instances |

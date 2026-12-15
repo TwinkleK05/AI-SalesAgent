@@ -1,8 +1,10 @@
 # Free scheduler: Render's free web service sleeps when idle and cannot run its own timers,
 # so GitHub Actions calls the app on a schedule.
 #   hourly      -> close idle chats (analysis) + run the follow-up engine
-#   09:00 IST   -> generate and email the daily management report
+#   09:00 IST   -> generate the daily management report and deliver it as a GitHub issue in this repository
+#                  (GitHub notifies the repository's watchers, the owner by default); also emailed if SMTP is set
 # Repository secrets needed: APP_URL (e.g. https://ai-sales-agent.onrender.com) and JOB_TOKEN.
+# The issue is created with the workflow's own GITHUB_TOKEN, so delivery needs no other credentials.
 name: scheduler
 
 on:
@@ -14,6 +16,10 @@ on:
       job:
         description: "tick or daily-report"
         default: "tick"
+
+permissions:
+  contents: read
+  issues: write   # to post the daily report
 
 jobs:
   run:
@@ -34,6 +40,19 @@ jobs:
           curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/tick"
       - name: Daily management report
         if: github.event.schedule == '30 3 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'daily-report')
+        env:
+          GH_TOKEN: ${{ github.token }}
         # Block scalar: an unquoted "X-Job-Token: ..." would be read as a YAML key and break the file.
         run: |
-          curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/daily-report"
+          curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/daily-report" -o report.json
+          jq -r .markdown report.json > report.md
+          # Keep one open report issue: close the earlier ones this workflow opened.
+          gh issue list --repo "$GITHUB_REPOSITORY" --state open --author app/github-actions \
+            --search 'in:title "Daily management report"' --json number --jq '.[].number' \
+            | xargs -r -n1 gh issue close --repo "$GITHUB_REPOSITORY" || true
+          issue_url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$(jq -r .title report.json)" --body-file report.md)
+          echo "Daily report delivered: $issue_url" >> "$GITHUB_STEP_SUMMARY"
+          jq -n --argjson id "$(jq .report_id report.json)" --arg to "GitHub issue $issue_url" \
+            '{report_id: $id, delivered_to: $to}' > delivered.json
+          curl -fsS --max-time 60 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" -H "Content-Type: application/json" \
+            --data @delivered.json "${{ secrets.APP_URL }}/api/jobs/report-delivered"

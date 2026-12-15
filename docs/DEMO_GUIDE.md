@@ -1,11 +1,14 @@
 # Live demo guide
 
+Live app: https://ai-sales-agent-xts4.onrender.com · dashboard: `/dashboard` (user `admin`, password shared separately).
+
 The demo is live: evaluators can type anything. Below are example messages and **what to point at** for each
 required case. Keep the chat's **"tech details"** box ticked so every reply shows the model used and its latency.
 Keep the dashboard open in a second tab.
 
 Before you start: open the app a minute early (the free instance wakes in about a minute), and check
-*AI reliability* → providers all show a key and no cooldown.
+*AI reliability* → providers all show a key and no cooldown. Don't run the eval suites on demo day: they share the
+free daily quota with the live agent.
 
 ## 1. Full journey: lead ingestion → conversation → conversion → follow-up → report
 
@@ -22,7 +25,10 @@ Before you start: open the app a minute early (the free instance wakes in about 
 5. **Follow-up.** *Overview* → **Run follow-up engine now** (or **Fast-forward 24h**). Show the *Follow-ups* tab: who
    got a message, on which channel, the context-aware text, and who was skipped and why (quiet hours, opt-out, no consent).
 6. **Report.** **Generate daily report** → the HTML report with insights, problems and recommended actions.
-   In production it is generated and emailed at 09:00 IST by the scheduler without anyone clicking.
+   In production the scheduler generates it at 09:00 IST and **delivers it as a GitHub issue** in the repository
+   (with the AI insights, KPIs and a link to the full report) without anyone clicking; it is also emailed if SMTP is
+   configured. To show it live: GitHub → *Actions* → *scheduler* → *Run workflow* → job `daily-report`, then open
+   the new issue. The report list in the dashboard shows where each report was delivered.
 
 ## 2. Interested but undecided
 

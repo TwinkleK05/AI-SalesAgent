@@ -67,7 +67,9 @@ Evals wait `EVAL_PACE_SECONDS` (default 20) between calls so free-tier runs stay
    `JOB_TOKEN`. Optional: `SMTP_USER`, `SMTP_PASSWORD` (Gmail app password), `REPORT_RECIPIENTS`.
 4. **Scheduler:** in GitHub → *Settings → Secrets and variables → Actions*, add `APP_URL` (the Render URL) and
    `JOB_TOKEN` (copy the value Render generated). The workflow in `.github/workflows/scheduler.yml` runs the follow-up engine hourly
-   and the daily report at 09:00 IST. Run it manually from the *Actions* tab to test.
+   and the daily report at 09:00 IST. The report is **delivered as a GitHub issue** in this repository (the workflow's
+   own token, no extra setup; GitHub notifies the repository's watchers), and also emailed if the SMTP settings are
+   filled in. Run either job manually from the *Actions* tab to test.
 
 Free-tier behaviour to know: Render sleeps after 15 idle minutes, and the first request then takes about a minute.
 Open the app a minute before a demo.

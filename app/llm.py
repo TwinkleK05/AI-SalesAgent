@@ -103,6 +103,20 @@ def _log(db, purpose, c: Candidate, ok, err, fallback, latency, pt, ct, lead_id,
         pass  # logging must never break a customer conversation
 
 
+def _error_detail(r: httpx.Response) -> str:
+    """The provider's own error message, without account ids, so a log line says which limit was hit
+    (e.g. 'tokens per minute (TPM)' or 'requests per day (RPD)') within the column's 300 characters."""
+    try:
+        body = r.json()
+        body = body[0] if isinstance(body, list) and body else body
+        detail = str(body.get("error", {}).get("message") or r.text)
+    except (ValueError, AttributeError):
+        detail = r.text
+    detail = re.sub(r"\s*in organization `[^`]*`", "", detail)
+    detail = re.sub(r"\s*service tier `[^`]*`", "", detail)
+    return re.sub(r"\s+", " ", detail).strip()
+
+
 def _simulated_failures(db=None) -> list:
     try:
         if db is not None:
@@ -181,7 +195,7 @@ def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main",
                         except ValueError:
                             pass
                     _cooldown_until[c.key] = time.time() + wait
-                msg = f"HTTP {r.status_code} {kind}: {r.text[:150]}"
+                msg = f"HTTP {r.status_code} {kind}: {_error_detail(r)}"[:290]
                 _log(db, purpose, c, False, msg, was_fallback, latency, 0, 0, lead_id, is_test)
                 errors.append(f"{c.key}: {msg}")
                 continue

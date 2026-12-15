@@ -5,7 +5,7 @@ import secrets
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
@@ -384,8 +384,28 @@ def job_tick():
 
 @app.post("/api/jobs/daily-report", dependencies=[Depends(job_auth)])
 def job_report():
+    """Generate the report (and email it if SMTP is configured). The scheduler posts the returned Markdown to its
+    delivery channel (a GitHub issue) and then calls /api/jobs/report-delivered with where it went."""
     with session_scope() as s:
         r = reporting.generate_daily_report(s, deliver=True)
+        url = f"{config.PUBLIC_BASE_URL}/reports/{r.id}"
+        return {"report_id": r.id, "delivered_to": r.delivered_to, "url": url,
+                "title": f"Daily management report - {datetime.strptime(r.report_date, '%Y-%m-%d'):%d %b %Y}",
+                "markdown": reporting.render_markdown(r.metrics, r.insights_md, url)}
+
+
+class DeliveredIn(BaseModel):
+    report_id: int
+    delivered_to: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/jobs/report-delivered", dependencies=[Depends(job_auth)])
+def job_report_delivered(body: DeliveredIn):
+    with session_scope() as s:
+        r = s.get(Report, body.report_id)
+        if r is None:
+            raise HTTPException(404, "No such report")
+        r.delivered_to = "; ".join(x for x in (r.delivered_to, body.delivered_to.strip()) if x)[:300]
         return {"report_id": r.id, "delivered_to": r.delivered_to}
 
 
