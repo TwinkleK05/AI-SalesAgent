@@ -130,6 +130,11 @@ class ReportFormatting(unittest.TestCase):
         self.assertEqual([purpose_category(x) for x in ["sister's wedding", "Diwali shopping", "stock purchase"]],
                          ["wedding", "other", "business"])
 
+    def test_copied_instructions_removed_from_headings(self):
+        from app.reporting import clean_headings
+        self.assertEqual(clean_headings("### Highlights (3 bullets with numbers)\n- 2 apps (6.7%)\n### Patterns"),
+                         "### Highlights\n- 2 apps (6.7%)\n### Patterns")
+
     def test_failure_reasons_name_the_limit(self):
         import httpx
         from app.llm import _error_detail

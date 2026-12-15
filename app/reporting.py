@@ -16,7 +16,7 @@ from email.mime.text import MIMEText
 
 from . import config, llm, loans
 from .config import IST, now_ist, utcnow
-from .db import Application, Conversation, Event, FollowUp, Lead, LLMCall, Message, Report
+from .db import Application, Conversation, Event, FollowUp, Lead, LLMCall, Report
 
 USD_TO_INR = 85.0  # approximate; for display only
 
@@ -58,9 +58,10 @@ def compute_metrics(s, since_hours: int = 24) -> dict:
     # AI performance
     calls = s.query(LLMCall).filter(LLMCall.is_test.is_(False)).all()
     calls_today = [c for c in calls if c.created_at >= since]
-    turn_lat = [m.latency_ms for m in s.query(Message).filter(Message.role == "assistant", Message.latency_ms > 0).all()]
-    assistant_msgs = s.query(Message).filter(Message.role == "assistant").count()
-    flagged = s.query(Message).filter(Message.role == "assistant", Message.flagged.is_(True)).count()
+    replies = [m for c in convs for m in c.messages if m.role == "assistant"]  # real leads only, like everything else
+    turn_lat = [m.latency_ms for m in replies if (m.latency_ms or 0) > 0]
+    assistant_msgs = len(replies)
+    flagged = sum(1 for m in replies if m.flagged)
     cost = sum(c.cost_usd for c in calls)
     n_conv = len([c for c in convs if any(m.role == "user" for m in c.messages)])
 
@@ -230,11 +231,14 @@ def rule_insights(m: dict) -> str:
 
 def ai_insights(s, m: dict) -> str:
     prompt = f"""You are the sales analyst for an AI agent selling Bajaj Finserv personal loans. Below are today's metrics
-(JSON). Write a management report in Markdown with exactly these sections:
-### Highlights (3 bullets with the most important numbers)
-### Patterns (what the data shows about customers, objections, demand, channels)
-### Problems (what is going wrong, with evidence)
-### Recommended actions (3-5 specific actions, each tied to a metric it should move)
+(JSON). Write a management report in Markdown with exactly these four headings, written exactly like this:
+### Highlights
+### Patterns
+### Problems
+### Recommended actions
+Under Highlights: 3 bullets with the most important numbers. Under Patterns: what the data shows about customers,
+objections, demand and channels. Under Problems: what is going wrong, with evidence. Under Recommended actions:
+3-5 specific actions, each tied to a metric it should move.
 Be concrete and short. Use only numbers present in the data; do not invent any. If the data is small, say so.
 Write money the Indian way (Rs. 8,00,000 or Rs. 8 lakh).
 Context for reading the data:
@@ -264,7 +268,12 @@ METRICS:
         if _off_policy(text):
             text = ("**Note:** a suggestion below involves a discount or waiver, which the current sales policy does "
                     "not allow. Treat it as a question for management, not an action.\n\n" + text)
-    return indian_grouping(text)
+    return indian_grouping(clean_headings(text))
+
+
+def clean_headings(text: str) -> str:
+    """Drop instructions a model copied into a heading ("### Highlights (3 bullets ...)" -> "### Highlights")."""
+    return re.sub(r"^(#{1,4}[ \t]*[^\n(]*?)[ \t]*\([^)\n]*\)[ \t]*$", r"\1", text, flags=re.M)
 
 
 def _complete(text: str | None) -> bool:
