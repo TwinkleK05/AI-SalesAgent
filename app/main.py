@@ -39,6 +39,8 @@ security = HTTPBasic()
 
 
 def admin(creds: HTTPBasicCredentials = Depends(security)):
+    if not config.secret_ok(config.ADMIN_PASSWORD):
+        raise HTTPException(503, "Dashboard disabled: set a strong ADMIN_PASSWORD (8+ characters) on the server.")
     if not (secrets.compare_digest(creds.username, "admin")
             and secrets.compare_digest(creds.password, config.ADMIN_PASSWORD)):
         raise HTTPException(401, "Unauthorized", headers={"WWW-Authenticate": "Basic"})
@@ -46,6 +48,8 @@ def admin(creds: HTTPBasicCredentials = Depends(security)):
 
 def job_auth(x_job_token: str = Header("")):
     # Sent as a header, not in the URL, so the secret never lands in access logs.
+    if not config.secret_ok(config.JOB_TOKEN):
+        raise HTTPException(503, "Jobs disabled: set a strong JOB_TOKEN on the server.")
     if not x_job_token or not secrets.compare_digest(x_job_token, config.JOB_TOKEN):
         raise HTTPException(401, "Bad job token")
 

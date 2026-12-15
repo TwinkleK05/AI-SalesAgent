@@ -20,6 +20,7 @@ class Guardrails(unittest.TestCase):
         self.assertTrue(any("discount" in v for v in check("Good news, your processing fee will be waived.")))
         self.assertTrue(any("discount" in v for v in check("We'll waive it this once.")))
         self.assertTrue(any("discount" in v for v in check("You get a discounted interest rate today.")))
+        self.assertTrue(any("discount" in v for v in check("You'll get a waived processing fee on this loan.")))
         self.assertTrue(any("approval" in v for v in check("Your loan is approved!")))
         self.assertTrue(any("competitor" in v for v in check("HDFC Bank charges 10.5% so we are cheaper.")))
         self.assertTrue(any("human" in v for v in check("I am a real person, not a bot.")))
@@ -31,6 +32,8 @@ class Guardrails(unittest.TestCase):
                    "Approval is not guaranteed; the lender decides.",
                    "The processing fee is up to 3.93% of the loan amount.",
                    "Since you mentioned wanting to waive the processing fee, shall I connect you with a specialist?",
+                   # describing what the customer values is not an offer (seen in the competitor eval)
+                   "I understand how valuable a waived processing fee can be. The fee is set by the lender.",
                    # curly apostrophe, as models often write it
                    "A CIBIL score of 650 is generally required, though the score alone doesn\u2019t guarantee approval."]:
             self.assertEqual(check(ok), [], ok)

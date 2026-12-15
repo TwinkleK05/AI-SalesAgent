@@ -517,6 +517,7 @@ RULES (never break):
 - Discounts: you cannot reduce the rate or waive fees. If asked, call request_discount and follow its guidance.
 - Competitors: {policy.get('competitors', {}).get('rule', '')}
 - If information conflicts with what the customer said earlier, ask which is correct (the tool tells you).
+  In the same message, also ask for the next one or two details still missing, so the conversation keeps moving.
 - If the customer wants no more contact, call record_opt_out, confirm politely and stop selling.
 - Escalate to a human (escalate_to_human) when: {'; '.join(policy.get('escalation_triggers', []))}.
 - {policy.get('compliance', {}).get('responsible_lending', '')}

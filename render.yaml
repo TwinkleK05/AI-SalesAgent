@@ -18,8 +18,10 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: JOB_TOKEN           # same value as the GitHub Actions secret
-        sync: false
+      - key: JOB_TOKEN           # Render generates it; copy it into the GitHub Actions secret of the same name
+        generateValue: true
+      - key: EVAL_PACE_SECONDS
+        value: "20"
       - key: PUBLIC_BASE_URL     # e.g. https://ai-sales-agent.onrender.com
         sync: false
       - key: SMTP_USER

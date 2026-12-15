@@ -66,6 +66,13 @@ PRICE_PER_M_TOKENS = {
 # --- Access control
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin")  # dashboard / admin APIs (HTTP Basic, user "admin")
 JOB_TOKEN = os.getenv("JOB_TOKEN", "local-job-token")  # used by the GitHub Actions scheduler
+# Deployed (Postgres) means reachable from the internet: default or placeholder secrets are refused there.
+IS_DEPLOYED = not DATABASE_URL.startswith("sqlite")
+_PLACEHOLDERS = {"", "admin", "password", "change-me", "change-me-too", "local-job-token", "changeme"}
+
+
+def secret_ok(value: str) -> bool:
+    return not IS_DEPLOYED or (value.strip().lower() not in _PLACEHOLDERS and len(value.strip()) >= 8)
 
 # --- Report email (Gmail app password). Optional: without it reports are stored and shown, not emailed.
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")

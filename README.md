@@ -46,24 +46,25 @@ Open http://localhost:8000 (customer site) and http://localhost:8000/dashboard (
 Locally the app uses SQLite (`local.db`) and loads 30 synthetic leads on first start.
 
 ```bash
-python -m unittest discover tests          # guardrail, opt-out and loan-maths unit tests
+python -m unittest discover tests          # guardrails, opt-out, loan maths, report formatting
 python -m app.evals knowledge              # 12 product-knowledge questions
 python -m app.evals scenarios              # 8 conversation scenarios (or: scenarios discount)
 python scripts/benchmark_models.py         # compare candidate models
+python scripts/simulate_activity.py        # a simulated day on synthetic leads -> docs/sample_report.html
 ```
 
-Set `EVAL_PACE_SECONDS=20` when running evals on free-tier keys, so runs stay within Groq's 8,000 tokens/minute.
+Evals wait `EVAL_PACE_SECONDS` (default 20) between calls so free-tier runs stay within Groq's 8,000 tokens/minute.
 
 ## Deploy (all free)
 
 1. **Database:** create a free project at neon.tech and copy the connection string.
 2. **Code:** push this repository to GitHub.
 3. **App:** on render.com choose *New → Blueprint* and select the repo (it reads `render.yaml`). Enter the secrets:
-   `GROQ_API_KEY`, `GEMINI_API_KEY`, `DATABASE_URL` (Neon), `ADMIN_PASSWORD`, `JOB_TOKEN` (any long random
-   string), `PUBLIC_BASE_URL` (the Render URL). Optional: `SMTP_USER`, `SMTP_PASSWORD` (Gmail app password),
-   `REPORT_RECIPIENTS`.
+   `GROQ_API_KEY`, `GEMINI_API_KEY`, `DATABASE_URL` (Neon), `ADMIN_PASSWORD` (8+ characters; placeholders are
+   refused when deployed, which keeps the dashboard off), `PUBLIC_BASE_URL` (the Render URL). Render generates
+   `JOB_TOKEN`. Optional: `SMTP_USER`, `SMTP_PASSWORD` (Gmail app password), `REPORT_RECIPIENTS`.
 4. **Scheduler:** in GitHub → *Settings → Secrets and variables → Actions*, add `APP_URL` (the Render URL) and
-   `JOB_TOKEN` (same value). The workflow in `.github/workflows/scheduler.yml` runs the follow-up engine hourly
+   `JOB_TOKEN` (copy the value Render generated). The workflow in `.github/workflows/scheduler.yml` runs the follow-up engine hourly
    and the daily report at 09:00 IST. Run it manually from the *Actions* tab to test.
 
 Free-tier behaviour to know: Render sleeps after 15 idle minutes, and the first request then takes about a minute.
@@ -76,6 +77,6 @@ app/            FastAPI app, agent, model router, tools, guardrails, analysis, f
 static/         customer site, chat (with voice), dashboard
 data/           knowledge base, sales policy, synthetic leads
 docs/           documentation and results
-scripts/        synthetic lead generator, model benchmark
+scripts/        synthetic lead generator, model benchmark, activity simulator
 tests/          unit tests
 ```

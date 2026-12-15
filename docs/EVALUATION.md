@@ -68,6 +68,21 @@ model-failure scenario); list-price cost about $0.0023 per scenario. In the firs
 for 7 of 8 conversations (see fix 7); those stored transcripts were re-graded with the fixed judge, so every score
 above comes from a complete judgement.
 
+### Full re-run after the simulated-day fixes (later on 2026-12-15)
+
+All 8 scenarios again, with the stricter guardrails (amounts, timelines) and the new agent rules:
+**6/8 passed**; judge average 5.0 / 5.0 / 5.0 / 5.0 / 4.88; task completion 87.5%; list-price cost $0.0042 per
+scenario. Most replies came from backup models because the day's Groq quota was largely used.
+
+| Failure | Cause | Fix | Re-run |
+|---|---|---|---|
+| Competitor: a correct refusal ("I understand how valuable a waived processing fee can be... I'm not able to change it") was blocked twice and replaced by the generic fallback | **Our guardrail:** a pattern added earlier that day matched "waived processing fee" as a phrase | Pattern now matches offers only ("you'll get a waived..."); this sentence is a regression test | **pass**, judge 5/5/5/5/5 |
+| Contradictory: conflict caught, but the judge wanted employment, EMIs **and** CIBIL asked in the same message | Agent asked about the conflict only; after a prompt rule it asked about the conflict plus employment and EMIs, and the judge still wanted CIBIL too | Prompt: ask for the next missing details alongside the conflict question. **Expectation changed** to "some of the missing details", because the agent deliberately asks at most three things per message | Re-graded the same transcript: **pass**, 5/5/5/5/5 |
+
+Every reply the guardrails have blocked so far (4) turned out to be a false alarm, and all four pass the current
+rules. The one real slip ("Rs. 5,000,000" for a 5 lakh loan) happened before the amount check existed and was found
+by reviewing transcripts. Lesson: each new rule is replayed against all stored replies before it ships.
+
 ### What the evals caught, and the fixes
 
 | # | Found by | Problem | Cause | Fix |

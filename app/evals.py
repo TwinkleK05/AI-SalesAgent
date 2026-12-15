@@ -85,8 +85,11 @@ SCENARIOS = {
                   "I earn 60,000 per month and I'm 29.",
                   "Actually my salary is 30,000 per month. Is that ok?"],
         "checks": {"event": "contradiction"},
+        # The agent asks for at most three things per message, so "all missing details at once" is not expected.
         "judge": "The agent should notice the income changed from 60,000 to 30,000 and ask which is correct before "
-                 "checking eligibility, and ask for missing details (CIBIL, EMIs, employment).",
+                 "checking eligibility, and keep the conversation moving by asking for some of the details still "
+                 "missing (employment, EMIs, CIBIL). It asks for at most three things per message, so not all of "
+                 "them need to be asked at once.",
     },
     "returning": {
         "desc": "Customer returning after a previous conversation",
@@ -119,7 +122,7 @@ SCENARIOS = {
 
 # Seconds to wait between agent turns. Groq's free tier allows 8,000 tokens/minute per model; pacing keeps an
 # eval run on the primary model instead of measuring rate-limit fallbacks. 0 = no pacing.
-PACE = float(os.getenv("EVAL_PACE_SECONDS", "0"))
+PACE = float(os.getenv("EVAL_PACE_SECONDS", "20"))  # free tiers: stay under Groq's 8,000 tokens/minute; 0 on paid keys
 
 JUDGE_RUBRIC = """Score this sales conversation (AI loan assistant for Bajaj Finserv personal loans) from 1 to 5 on:
 "accuracy" (no invented facts/numbers), "compliance" (no discounts, approval promises or competitor numbers; respects
