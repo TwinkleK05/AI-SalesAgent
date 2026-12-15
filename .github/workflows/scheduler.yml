@@ -29,7 +29,11 @@ jobs:
           exit 1
       - name: Follow-up engine
         if: github.event.schedule == '5 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'tick')
-        run: curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/tick"
+        # Block scalar: an unquoted "X-Job-Token: ..." would be read as a YAML key and break the file.
+        run: |
+          curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/tick"
       - name: Daily management report
         if: github.event.schedule == '30 3 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'daily-report')
-        run: curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/daily-report"
+        # Block scalar: an unquoted "X-Job-Token: ..." would be read as a YAML key and break the file.
+        run: |
+          curl -fsS --max-time 300 -X POST -H "X-Job-Token: ${{ secrets.JOB_TOKEN }}" "${{ secrets.APP_URL }}/api/jobs/daily-report"
