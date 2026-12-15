@@ -2,32 +2,48 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chat - Personal Loan Assistant (demo)</title>
+<title>Chat with Riya - Personal Loan Assistant (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
-<div class="banner">Demo project. Not affiliated with Bajaj Finserv. You are chatting with an AI assistant.</div>
-<div class="topbar">
-  <div><div class="title" id="title">Personal Loan Assistant</div><div class="sub" id="sub">AI assistant &middot; Bajaj Finserv Personal Loans</div></div>
-  <div class="spacer"></div>
-  <label class="small muted" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="tech" style="width:auto"> tech details</label>
-  <label class="small muted" style="display:flex;gap:6px;align-items:center;margin:0" id="voiceWrap"><input type="checkbox" id="voice" style="width:auto"> read replies aloud</label>
-  <button id="end">End chat</button>
-</div>
-<div class="chat-shell">
-  <div class="messages" id="messages"></div>
-  <div class="composer">
-    <button class="mic" id="mic" title="Speak (Chrome / Edge)" aria-label="Speak">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
-    </button>
-    <input id="input" placeholder="Type your message..." autocomplete="off" maxlength="2000">
-    <button class="primary" id="send">Send</button>
+<body class="chat-page">
+<div class="notice-bar"><b>Demo project</b> · not affiliated with Bajaj Finserv · you are chatting with an AI assistant</div>
+<div class="chat-app">
+  <header class="chat-head">
+    <a class="back" href="/" aria-label="Back to the home page">&lsaquo;</a>
+    <div class="avatar" id="avatar">R<span class="online"></span></div>
+    <div class="who"><div class="name" id="title">Riya</div><div class="status" id="sub">AI loan assistant &middot; replies in seconds</div></div>
+    <div class="spacer"></div>
+    <div class="controls">
+      <label class="switch" id="voiceWrap"><input type="checkbox" id="voice"><span class="track"></span>Read aloud</label>
+      <label class="switch"><input type="checkbox" id="tech"><span class="track"></span>Tech details</label>
+      <button id="end" class="ghost">End chat</button>
+    </div>
+  </header>
+  <main class="messages" id="messages" aria-live="polite"></main>
+  <div class="chips" id="chips" hidden>
+    <button data-q="Am I eligible for a personal loan?">Am I eligible?</button>
+    <button data-q="What interest rate will I get?">Interest rate</button>
+    <button data-q="What would my EMI be?">Calculate my EMI</button>
+    <button data-q="Which documents do I need?">Documents needed</button>
   </div>
+  <footer class="composer">
+    <button class="round mic" id="mic" title="Speak (Chrome / Edge)" aria-label="Speak">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
+    </button>
+    <div class="field"><input id="input" placeholder="Type your message..." autocomplete="off" maxlength="2000" aria-label="Message"></div>
+    <button class="round send" id="send" aria-label="Send">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+  </footer>
+  <div class="chat-foot">Rates and terms are indicative, from public information. Say "stop" at any time to opt out.</div>
 </div>
 <script>
 const token = location.pathname.split('/').pop();
 const $m = document.getElementById('messages'), $in = document.getElementById('input'), $send = document.getElementById('send');
-const $tech = document.getElementById('tech'), $voice = document.getElementById('voice');
+const $tech = document.getElementById('tech'), $voice = document.getElementById('voice'), $chips = document.getElementById('chips');
+$chips.addEventListener('click', e => { const b = e.target.closest('button'); if (b) send(b.dataset.q); });
 let busy = false, closed = false;
 
 function fmtModel(msg) {
@@ -35,12 +51,18 @@ function fmtModel(msg) {
   const lat = msg.latency_ms ? ` · ${(msg.latency_ms / 1000).toFixed(1)}s` : '';
   return `${msg.model}${lat}${msg.flagged ? ' · flagged' : ''}`;
 }
+let agentInitial = 'R';
 function add(msg) {
+  const row = document.createElement('div');
+  row.className = `msg-row ${msg.role}`;
+  if (msg.role === 'assistant') {
+    const av = document.createElement('div'); av.className = 'avatar'; av.textContent = agentInitial; row.appendChild(av);
+  }
   const d = document.createElement('div');
   d.className = `msg ${msg.role}` + (msg.flagged ? ' flagged' : '');
   // Escape first, then allow only **bold** (models sometimes use it).
   const safe = msg.content.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  d.innerHTML = safe.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  d.innerHTML = safe.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^[ \t]*[-*][ \t]+/gm, '\u2022 ');  // list dashes as bullets
   if (msg.role === 'assistant') {
     const meta = document.createElement('div');
     meta.className = 'meta tech';
@@ -48,7 +70,8 @@ function add(msg) {
     meta.style.display = $tech.checked ? '' : 'none';
     d.appendChild(meta);
   }
-  $m.appendChild(d);
+  row.appendChild(d);
+  $m.appendChild(row);
   $m.scrollTop = $m.scrollHeight;
 }
 function notice(text) {
@@ -60,8 +83,11 @@ async function load() {
   const r = await fetch(`/api/chat/${token}`);
   if (!r.ok) { notice('This chat link is not valid.'); $send.disabled = true; return; }
   const data = await r.json();
-  document.getElementById('title').textContent = `${data.agent_name} · Personal Loan Assistant`;
+  document.getElementById('title').textContent = data.agent_name;
+  agentInitial = (data.agent_name || 'R').charAt(0).toUpperCase();
+  document.getElementById('avatar').firstChild.textContent = agentInitial;
   data.messages.forEach(add);
+  $chips.hidden = data.lead.opted_out || data.messages.some(m => m.role === 'user');
   const last = data.messages[data.messages.length - 1];
   if (last && last.role === 'assistant') speak(last.content);
 }
@@ -70,9 +96,10 @@ async function send(text) {
   text = (text ?? $in.value).trim();
   if (!text || busy) return;
   if (closed) { closed = false; $m.innerHTML = ''; await load(); }
-  busy = true; $send.disabled = true; $in.value = '';
+  busy = true; $send.disabled = true; $in.value = ''; $chips.hidden = true;
   add({role: 'user', content: text});
-  const typing = document.createElement('div'); typing.className = 'typing'; typing.textContent = 'Assistant is typing...';
+  const typing = document.createElement('div'); typing.className = 'typing'; typing.setAttribute('aria-label', 'Riya is typing');
+  typing.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
   $m.appendChild(typing); $m.scrollTop = $m.scrollHeight;
   try {
     const r = await fetch(`/api/chat/${token}/message`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})});

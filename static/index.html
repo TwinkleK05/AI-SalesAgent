@@ -2,54 +2,116 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Personal Loan AI Assistant (demo)</title>
+<title>Riya - AI Personal Loan Assistant (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<div class="banner">Demo project for an assignment. Not affiliated with Bajaj Finserv. All customer data is synthetic.</div>
-<div class="topbar"><div><div class="title">Personal Loans - AI Sales Assistant</div><div class="sub">Product: Bajaj Finserv Personal Loan (public information)</div></div>
-  <div class="spacer"></div><a href="/dashboard">Sales dashboard &rarr;</a></div>
-<div class="wrap grid2">
-  <div class="card">
-    <h2>Check your personal loan eligibility</h2>
-    <p class="muted small">Tell us a little about what you need. Our AI assistant will take it from there: it answers questions, checks eligibility, works out your EMI and helps you apply.</p>
-    <form id="f">
-      <div class="form-row"><div><label>Full name *</label><input name="name" required minlength="2"></div>
-        <div><label>Mobile</label><input name="phone" placeholder="+91 ..."></div></div>
-      <div class="form-row"><div><label>City</label><input name="city"></div>
-        <div><label>Loan amount (Rs.)</label><input name="loan_amount" type="number" min="10000" step="1000"></div></div>
-      <div class="form-row"><div><label>Purpose</label>
-        <select name="loan_purpose"><option value="">Select</option><option>wedding</option><option>medical emergency</option>
-          <option>home renovation</option><option>travel</option><option>debt consolidation</option><option>education</option><option>other</option></select></div>
-        <div><label>Preferred contact</label><select name="preferred_channel"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option><option value="call">Phone call</option></select></div></div>
-      <div class="form-row one"><label style="display:flex;gap:8px;align-items:flex-start;color:var(--text)"><input type="checkbox" name="consent" checked style="width:auto;margin-top:3px">
-        I agree to be contacted about this enquiry. I can opt out at any time.</label></div>
-      <div style="margin-top:14px"><button class="primary" type="submit">Start chat with the assistant</button></div>
-    </form>
+<div class="notice-bar"><b>Demo project</b> built for an assignment · not affiliated with Bajaj Finserv · all customer data is synthetic</div>
+
+<header class="nav">
+  <div class="brandline"><div class="logo">R</div><div><b>Riya</b><span>AI personal loan assistant</span></div></div>
+  <span class="demo-tag">Demo</span>
+  <div class="spacer"></div>
+  <nav class="links"><a class="btn ghost hide-sm" href="#how">How it works</a><a class="btn" href="/dashboard">Sales dashboard &rarr;</a></nav>
+</header>
+
+<section class="hero">
+  <div class="hero-inner">
+    <div>
+      <span class="eyebrow"><span class="dot">New</span> Talk or type: voice works in Chrome and Edge</span>
+      <h1>Your personal loan,<br><span class="grad">sorted in one chat.</span></h1>
+      <p class="lead">Riya answers your questions, checks your eligibility, works out your exact EMI and helps you apply, in minutes and in plain language.</p>
+      <div class="facts">
+        <div class="fact"><b>&#8377;75 lakh</b><span>loans up to*</span></div>
+        <div class="fact"><b>8 years</b><span>tenure up to*</span></div>
+        <div class="fact"><b>No collateral</b><span>or guarantor*</span></div>
+      </div>
+      <ul class="ticks">
+        <li>Instant eligibility check and the most you can comfortably borrow</li>
+        <li>Exact EMI for any amount and tenure, calculated, never guessed</li>
+        <li>Stop all messages at any time: just say so</li>
+      </ul>
+      <p class="fineprint" style="margin-top:16px">*Indicative, from public information on the Bajaj Finserv Personal Loan. Final terms are decided by the lender.</p>
+    </div>
+
+    <div class="form-card">
+      <div class="agent-strip"><div class="logo">R</div><p><b>Hi, I'm Riya.</b> Tell me a little about what you need and I'll take it from there.</p></div>
+      <h2 style="margin-top:16px">Check your eligibility</h2>
+      <p class="sub">Takes under a minute. No credit check at this stage.</p>
+      <form id="f" novalidate>
+        <div class="form-row one"><div><label for="name">Full name *</label><input id="name" name="name" required minlength="2" maxlength="120" placeholder="e.g. Ananya Rao" autocomplete="name"></div></div>
+        <div class="form-row"><div><label for="phone">Mobile</label><input id="phone" name="phone" placeholder="+91" maxlength="32" autocomplete="tel"></div>
+          <div><label for="city">City</label><input id="city" name="city" maxlength="80" placeholder="e.g. Pune"></div></div>
+        <div class="form-row"><div><label for="amt">Loan amount (&#8377;)</label><input id="amt" name="loan_amount" type="number" min="10000" step="1000" placeholder="e.g. 500000"></div>
+          <div><label for="purpose">Purpose</label>
+            <select id="purpose" name="loan_purpose"><option value="">Select</option><option>wedding</option><option>medical emergency</option>
+              <option>home renovation</option><option>travel</option><option>debt consolidation</option><option>education</option><option>other</option></select></div></div>
+        <div class="form-row one"><div><label for="ch">Preferred contact</label><select id="ch" name="preferred_channel"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option><option value="call">Phone call</option></select></div></div>
+        <label class="consent"><input type="checkbox" name="consent" checked> I agree to be contacted about this enquiry. I can opt out at any time.</label>
+        <button class="primary big" type="submit" id="go">Start chat with Riya &rarr;</button>
+        <div class="error-msg" id="err" role="alert"></div>
+      </form>
+    </div>
   </div>
-  <div class="card">
-    <h2>What this demo shows</h2>
-    <ul class="small" style="padding-left:18px">
-      <li>An AI agent that qualifies leads, recommends the right loan variant, handles objections and creates applications.</li>
-      <li>Exact EMI and eligibility maths through tools, not guesses; product facts from an editable knowledge base.</li>
-      <li>Guardrails: no unauthorised discounts, no promised approvals, no competitor numbers, instant opt-out.</li>
-      <li>Autonomous follow-ups with consent, quiet hours and stop rules.</li>
-      <li>Automatic Groq &rarr; Gemini failover; a daily AI-written management report.</li>
-    </ul>
-    <p class="small muted">Evaluators: the dashboard holds the leads, transcripts, follow-up outbox, reports, evaluations and failure-simulation controls.</p>
+</section>
+
+<section class="section" id="how">
+  <h2>How it works</h2>
+  <p class="intro">One conversation from question to application, with a human specialist whenever you need one.</p>
+  <div class="steps">
+    <div class="step"><div class="n">1</div><h3>Tell Riya what you need</h3><p>Amount, purpose and a few details about your income. Type or speak.</p></div>
+    <div class="step"><div class="n">2</div><h3>See what you qualify for</h3><p>An instant pre-check, the loan type that fits you, and the exact EMI.</p></div>
+    <div class="step"><div class="n">3</div><h3>Apply in the chat</h3><p>Riya starts your application and reminds you about documents. A specialist steps in when needed.</p></div>
   </div>
-</div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <h2>What this demo shows</h2>
+  <p class="intro">An end-to-end AI sales agent: from lead to conversation, follow-up and a daily management report.</p>
+  <div class="features">
+    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+      <h3>Qualifies and sells</h3><p>Asks the right questions, recommends the right loan variant, handles objections and creates applications.</p></div>
+    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M14 10h2M8 14h2M14 14h2M8 18h8"/></svg></div>
+      <h3>Exact numbers</h3><p>EMI and eligibility come from calculators, and product facts from an editable knowledge base.</p></div>
+    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+      <h3>Guardrails</h3><p>No unauthorised discounts, no promised approvals, no competitor numbers, and an instant opt-out.</p></div>
+    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+      <h3>Autonomous follow-ups</h3><p>Who, when and on which channel, with consent, quiet hours and stop rules.</p></div>
+    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></div>
+      <h3>Automatic failover</h3><p>If one AI provider fails, the next answers. If all fail, the customer still gets a callback.</p></div>
+    <div class="feature"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></div>
+      <h3>Daily AI report</h3><p>Funnel, objections, demand and lost sales, with recommended actions, delivered every morning.</p></div>
+  </div>
+  <div class="eval-box"><div><b>Evaluating this project?</b> The sales dashboard has the leads, transcripts with tool calls, follow-up outbox, reports, evaluations and failure-simulation controls.</div>
+    <div class="spacer"></div><a class="btn primary" href="/dashboard">Open the dashboard &rarr;</a></div>
+</section>
+
+<footer class="footer">Demo project for an assignment. Not affiliated with Bajaj Finserv. Product information is indicative and taken from public sources.</footer>
+
 <script>
+const $err = document.getElementById('err'), $go = document.getElementById('go');
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();
+  $err.textContent = '';
   const fd = new FormData(e.target), body = {};
-  for (const [k, v] of fd.entries()) if (v !== '') body[k] = v;
+  for (const [k, v] of fd.entries()) if (String(v).trim() !== '') body[k] = String(v).trim();
+  if (!body.name || body.name.length < 2) { $err.textContent = 'Please enter your name.'; document.getElementById('name').focus(); return; }
   body.consent = !!fd.get('consent');
   if (body.loan_amount) body.loan_amount = parseInt(body.loan_amount);
-  const r = await fetch('/api/leads', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-  const data = await r.json();
-  if (!r.ok) { alert(data.detail ? JSON.stringify(data.detail) : 'Could not create lead'); return; }
-  location.href = data.chat_url;
+  $go.disabled = true; $go.textContent = 'Starting your chat...';
+  try {
+    const r = await fetch('/api/leads', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const d = data.detail;
+      $err.textContent = typeof d === 'string' ? d : Array.isArray(d) ? 'Please check: ' + d.map(x => (x.loc || []).slice(-1)[0]).join(', ') : 'Something went wrong. Please try again.';
+      return;
+    }
+    location.href = data.chat_url;
+  } catch { $err.textContent = 'Could not reach the server. Please check your connection and try again.'; }
+  finally { $go.disabled = false; $go.textContent = 'Start chat with Riya →'; }
 });
 </script>
 </body>

@@ -3,18 +3,31 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sales dashboard - AI Sales Agent (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
-<div class="banner">Demo project. Not affiliated with Bajaj Finserv. All leads are synthetic; follow-ups go to a simulated outbox.</div>
-<div class="topbar"><div><div class="title">AI Sales Agent - Sales Dashboard</div><div class="sub" id="updated">Bajaj Finserv Personal Loans (demo)</div></div>
-  <div class="spacer"></div><a href="/" target="_blank">Customer site &rarr;</a></div>
-<div class="tabs" id="tabs">
-  <button data-tab="overview" class="active">Overview</button><button data-tab="leads">Leads</button>
-  <button data-tab="followups">Follow-ups</button><button data-tab="reports">Reports</button>
-  <button data-tab="ai">AI reliability &amp; evals</button><button data-tab="settings">Product &amp; policy</button>
-  <button data-tab="audit">Audit trail</button>
-</div>
+<body class="dash">
+<aside class="side">
+  <div class="brandline"><div class="logo">R</div><div><b>Riya</b><span>Sales console</span></div></div>
+  <nav id="tabs">
+    <button data-tab="overview" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</button>
+    <button data-tab="leads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Leads</button>
+    <button data-tab="followups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>Follow-ups</button>
+    <button data-tab="reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>Reports</button>
+    <button data-tab="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg>AI reliability &amp; evals</button>
+    <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>Product &amp; policy</button>
+    <button data-tab="audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Audit trail</button>
+  </nav>
+  <div class="side-foot">Demo project · not affiliated with Bajaj Finserv.<br>All leads are synthetic; follow-ups go to a simulated outbox.</div>
+</aside>
+<div class="main">
+<header class="dash-head">
+  <div><h1 id="pageTitle">Overview</h1><div class="sub" id="updated">Bajaj Finserv Personal Loans (demo)</div></div>
+  <div class="spacer"></div>
+  <a class="btn" href="/" target="_blank">Customer site &#8599;</a>
+  <button id="logout" class="ghost">Sign out</button>
+</header>
 
 <div class="page" id="overview">
   <div class="row-actions">
@@ -40,18 +53,18 @@
 <div class="page" id="leads" hidden>
   <div class="row-actions"><input id="leadSearch" placeholder="Filter by name, status, city..." style="max-width:320px">
     <label class="small muted" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="onlyHuman" style="width:auto"> needs human only</label></div>
-  <div class="panel"><table class="t" id="leadTable"></table></div>
+  <div class="panel table-wrap"><table class="t" id="leadTable"></table></div>
 </div>
 
 <div class="page" id="followups" hidden>
-  <p class="small muted">Every follow-up the agent or engine scheduled, sent, routed to a human or cancelled (with the reason). "Sent" messages go to this simulated outbox; no real person is contacted.</p>
-  <div class="panel"><table class="t" id="fuTable"></table></div>
+  <div class="hint">Every follow-up the agent or engine scheduled, sent, routed to a human or cancelled (with the reason). "Sent" messages go to this simulated outbox: no real person is contacted.</div>
+  <div class="panel table-wrap"><table class="t" id="fuTable"></table></div>
 </div>
 
 <div class="page" id="reports" hidden>
   <div class="row-actions"><button id="btnReport2" class="primary">Generate report now</button>
-    <span class="small muted">Generated automatically every morning by the scheduler and emailed when SMTP is configured.</span></div>
-  <div class="panel"><table class="t" id="repTable"></table></div>
+    <span class="small muted">The scheduler also generates one every morning at 09:00 IST and delivers it as a GitHub issue (and by email when SMTP is set).</span></div>
+  <div class="panel table-wrap"><table class="t" id="repTable"></table></div>
 </div>
 
 <div class="page" id="ai" hidden>
@@ -73,7 +86,7 @@
 </div>
 
 <div class="page" id="settings" hidden>
-  <div class="row-actions"><span class="small muted">Edits apply to the very next customer message: no redeploy.</span></div>
+  <div class="hint">Edits apply to the very next customer message: no redeploy needed.</div>
   <div class="panels">
     <div class="panel" style="grid-column:1/-1"><h3>Product knowledge base</h3><div id="kb"></div>
       <details style="margin-top:10px"><summary class="small">Add a new fact</summary>
@@ -88,8 +101,10 @@
   </div>
 </div>
 
-<div class="page" id="audit" hidden><div class="panel"><table class="t" id="eventsTable"></table></div></div>
+<div class="page" id="audit" hidden><div class="panel table-wrap"><table class="t" id="eventsTable"></table></div></div>
+</div>
 
+<div class="scrim" id="scrim"></div>
 <div class="drawer" id="drawer"></div>
 <div class="toast" id="toast"></div>
 <div class="tip" id="tip"></div>
@@ -99,6 +114,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const api = async (url, opts = {}) => {
   const r = await fetch(url, {headers: {'Content-Type': 'application/json'}, ...opts});
+  if (r.status === 401) { location.href = '/login?next=/dashboard'; throw new Error('Signed out'); }
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.json();
 };
@@ -120,8 +136,12 @@ document.addEventListener('mousemove', e => {
   tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
 });
 
-function bars(el, obj, total) {
-  const entries = Object.entries(obj || {});
+// Nominal categories read best largest-first; ordered scales (funnel stages, amount bands) keep their order.
+function bars(el, obj, total, order) {
+  let entries = Object.entries(obj || {});
+  if (order === 'keep') { /* stage order */ }
+  else if (Array.isArray(order)) entries.sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+  else entries.sort(([, a], [, b]) => b - a);
   if (!entries.length) { $(el).innerHTML = '<div class="small muted">No data yet.</div>'; return; }
   const max = Math.max(...entries.map(([, v]) => v)) || 1;
   const sum = total || entries.reduce((a, [, v]) => a + v, 0);
@@ -144,10 +164,10 @@ async function loadOverview() {
     ['Median reply time', ai.reply_latency_ms.median ? (ai.reply_latency_ms.median / 1000).toFixed(1) + ' s' : '-'],
     ['AI cost / conversation', ai.cost.per_conversation_inr != null ? 'Rs. ' + ai.cost.per_conversation_inr : '-']];
   $('kpis').innerHTML = tiles.map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('');
-  bars('funnel', f, f.ingested);
+  bars('funnel', f, f.ingested, 'keep');
   $('conv').textContent = `Contacted→engaged ${c.contacted_to_engaged_pct}% · engaged→qualified ${c.engaged_to_qualified_pct}% · qualified→application ${c.qualified_to_application_pct}%`;
   bars('objections', m.objections); bars('dispositions', m.dispositions);
-  bars('purposes', m.product_demand.loan_purposes); bars('amounts', m.product_demand.amount_buckets);
+  bars('purposes', m.product_demand.loan_purposes); bars('amounts', m.product_demand.amount_buckets, null, ['< 2 lakh', '2-5 lakh', '5-10 lakh', '10-25 lakh', '25 lakh +']);
   bars('lost', {...m.lost.lost_reasons, ...(m.lost.opted_out ? {'Opted out': m.lost.opted_out} : {})});
   $('topLeads').innerHTML = '<tr><th>Lead</th><th>Status</th><th class="num">Score</th><th></th></tr>' + m.top_open_leads.map(l =>
     `<tr class="click" onclick="openLead(${l.id})"><td>${esc(l.name)}</td><td>${pillFor(l.status)}</td><td class="num">${l.score.toFixed(0)}</td><td>${l.needs_human ? '<span class="pill warn">human</span>' : ''}</td></tr>`).join('');
@@ -191,15 +211,19 @@ async function openLead(id) {
       : `<div class="m ${m.role}"><b>${m.role === 'user' ? 'Customer' : 'Agent'}:</b> ${esc(m.content)}${m.role === 'assistant' ? `<div class="meta">${esc(m.model || '')}${m.latency_ms ? ' · ' + m.latency_ms + ' ms' : ''}${m.flagged ? ' · ⚑ ' + esc(m.flag_reason) : ''}</div>` : ''}</div>`).join('')}</div></div>`).join('');
   $('drawer').innerHTML = `<div class="row-actions"><b style="font-size:17px">${esc(l.name)}</b>${pillFor(l.status)}<span class="pill">score ${l.score.toFixed(0)}</span>
       ${l.needs_human ? `<button onclick="resolveHuman(${l.id})">Mark human follow-up done</button>` : ''}
-      <a href="/chat/${l.token}" target="_blank">Open customer chat ↗</a><div class="spacer"></div><button onclick="$('drawer').classList.remove('open')">Close</button></div>
-    <p class="small muted">${esc(l.phone || '')} · ${esc(l.email || '')} · ${esc(l.city || '')} · source ${esc(l.source)} · prefers ${esc(l.preferred_channel)} · consent ${l.consent ? 'yes' : 'no'}${l.lost_reason ? ' · lost: ' + esc(l.lost_reason) : ''}</p>
+      <a class="btn" href="/chat/${l.token}" target="_blank">Open customer chat ↗</a><div class="spacer"></div><button onclick="closeDrawer()">Close</button></div>
+    <p class="small muted" style="margin-top:0">${esc(l.phone || '')} · ${esc(l.email || '')} · ${esc(l.city || '')} · source ${esc(l.source)} · prefers ${esc(l.preferred_channel)} · consent ${l.consent ? 'yes' : 'no'}${l.lost_reason ? ' · lost: ' + esc(l.lost_reason) : ''}</p>
     <h3>Profile (what the agent knows)</h3><table class="t">${prof || '<tr><td class="muted">Nothing yet</td></tr>'}</table>
     ${d.applications.length ? `<h3>Application</h3><table class="t">${d.applications.map(a => `<tr><td>BFL-DEMO-${String(a.id).padStart(5, '0')}</td><td>Rs. ${a.amount.toLocaleString('en-IN')}</td><td>${a.tenure_months} months</td><td>${esc(a.variant)}</td><td>~${a.rate}%</td><td>EMI ~Rs. ${a.emi.toLocaleString('en-IN')}</td><td>${esc(a.status)}</td></tr>`).join('')}</table>` : ''}
     <h3>Conversations</h3>${convs || '<p class="muted small">No conversations yet.</p>'}
     <h3>Follow-ups</h3><table class="t"><tr><th>Due</th><th>Channel</th><th>Status</th><th>By</th><th>Reason / message</th></tr>${d.followups.map(f => `<tr><td>${ist(f.due_at)}</td><td>${esc(f.channel)}</td><td>${pillFor(f.status)}</td><td>${esc(f.created_by)}</td><td>${esc(f.reason)}${f.message ? `<div class="small muted">${esc(f.message)}</div>` : ''}${f.skip_reason ? `<div class="small muted">(${esc(f.skip_reason)})</div>` : ''}</td></tr>`).join('')}</table>
     <h3>Audit trail</h3><table class="t">${d.events.map(e => `<tr><td>${ist(e.at)}</td><td>${esc(label(e.type))}</td><td class="small muted">${esc(JSON.stringify(e.detail)).slice(0, 300)}</td></tr>`).join('')}</table>`;
-  $('drawer').classList.add('open');
+  $('drawer').classList.add('open'); $('scrim').classList.add('show'); $('drawer').scrollTop = 0;
 }
+function closeDrawer() { $('drawer').classList.remove('open'); $('scrim').classList.remove('show'); }
+$('scrim').onclick = closeDrawer;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+$('logout').onclick = async () => { await fetch('/api/logout', {method: 'POST'}); location.href = '/login'; };
 async function resolveHuman(id) { await api(`/api/admin/leads/${id}/resolve-human`, {method: 'POST'}); toast('Marked as handled'); openLead(id); }
 
 async function loadFollowups() {
@@ -275,6 +299,7 @@ $('tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.page').forEach(p => p.hidden = p.id !== b.dataset.tab);
+  $('pageTitle').textContent = b.textContent.trim();
   current = b.dataset.tab; loaders[current]().catch(err => toast(err.message));
 });
 async function tick(hours) {
