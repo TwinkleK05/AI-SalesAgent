@@ -50,7 +50,8 @@ def job_auth(x_job_token: str = Header("")):
     # Sent as a header, not in the URL, so the secret never lands in access logs.
     if not config.secret_ok(config.JOB_TOKEN):
         raise HTTPException(503, "Jobs disabled: set a strong JOB_TOKEN on the server.")
-    if not x_job_token or not secrets.compare_digest(x_job_token, config.JOB_TOKEN):
+    # Strip: a pasted secret often carries a stray space or line break.
+    if not x_job_token.strip() or not secrets.compare_digest(x_job_token.strip(), config.JOB_TOKEN.strip()):
         raise HTTPException(401, "Bad job token")
 
 
