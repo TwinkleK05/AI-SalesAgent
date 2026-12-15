@@ -221,6 +221,19 @@ class DashboardSession(unittest.TestCase):
         for junk in (None, "", "abc", "1.2.3", ".x"):
             self.assertFalse(valid_session(junk))
 
+    def test_browser_cannot_use_remembered_basic_password(self):
+        import base64, time
+        from unittest import mock
+        from starlette.requests import Request
+        from app import main
+        with mock.patch.object(main.config, "ADMIN_PASSWORD", "a-strong-test-password"):
+            basic = "Basic " + base64.b64encode(b"admin:a-strong-test-password").decode()
+            req = lambda **h: Request({"type": "http", "headers": [(k.replace("_", "-").encode(), v.encode()) for k, v in h.items()]})
+            self.assertTrue(main._is_admin(req(authorization=basic)))                            # a script
+            self.assertFalse(main._is_admin(req(authorization=basic, sec_fetch_site="same-origin")))  # a browser
+            cookie = f"{main.SESSION_COOKIE}={main.session_token(int(time.time()) + 600)}"
+            self.assertTrue(main._is_admin(req(cookie=cookie, sec_fetch_site="same-origin")))    # signed in on the page
+
 
 if __name__ == "__main__":
     unittest.main()

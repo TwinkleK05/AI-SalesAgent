@@ -67,6 +67,10 @@ def _is_admin(request: Request) -> bool:
         raise HTTPException(503, "Dashboard disabled: set a strong ADMIN_PASSWORD (8+ characters) on the server.")
     if valid_session(request.cookies.get(SESSION_COOKIE)):
         return True
+    # HTTP Basic is for scripts only. A browser that once used a login pop-up keeps sending that password by itself,
+    # which would skip the sign-in page and undo "Sign out". Browsers mark their requests with Sec-Fetch-*; scripts don't.
+    if request.headers.get("sec-fetch-site") or request.headers.get("sec-fetch-mode"):
+        return False
     auth = request.headers.get("authorization", "")
     if auth[:6].lower() == "basic ":
         try:
