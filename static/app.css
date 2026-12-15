@@ -185,6 +185,9 @@ body.auth { min-height: 100vh; display: grid; place-items: center; padding: 24px
 .auth-card .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
 .auth-card .field { margin-bottom: 14px; }
 .auth-foot { margin-top: 18px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.rev-note { text-align: center; color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px; margin: 20px 0 16px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .pw-wrap { position: relative; }
 .pw-wrap button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: none; background: none; padding: 6px 8px; font-size: 12.5px; color: var(--brand); }
 

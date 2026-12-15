@@ -185,6 +185,7 @@ def run_knowledge() -> dict:
 def _set_failure(providers: list[str]):
     with session_scope() as s:
         set_setting(s, "simulate_failure", providers)
+        set_setting(s, "simulate_failure_until", None)  # evals switch it off themselves when the scenario ends
     llm.reset_cooldowns()
 
 

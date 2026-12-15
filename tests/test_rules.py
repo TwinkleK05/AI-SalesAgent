@@ -235,5 +235,14 @@ class DashboardSession(unittest.TestCase):
             self.assertTrue(main._is_admin(req(cookie=cookie, sec_fetch_site="same-origin")))    # signed in on the page
 
 
+class FailureSimulation(unittest.TestCase):
+    def test_dashboard_outage_ends_by_itself(self):
+        from app.llm import failures_in_effect
+        self.assertEqual(failures_in_effect(["groq"], 1000.0, now=999.0), ["groq"])       # still running
+        self.assertEqual(failures_in_effect(["groq", "gemini"], 1000.0, now=1000.0), [])  # time is up
+        self.assertEqual(failures_in_effect(["groq"], None, now=10 ** 10), ["groq"])     # evals: no end time
+        self.assertEqual(failures_in_effect(None, None, now=0), [])
+
+
 if __name__ == "__main__":
     unittest.main()

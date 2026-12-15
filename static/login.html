@@ -10,10 +10,15 @@
 <body class="auth">
 <main class="auth-card">
   <div class="brandline"><div class="logo">R</div><div><b>Riya</b><span>Sales console</span></div><div class="spacer"></div><span class="demo-tag">Demo</span></div>
-  <h1>Sign in to the dashboard</h1>
+  <h1>Sales dashboard</h1>
   <p class="sub">Leads, conversations, follow-ups, reports and evaluations.</p>
+  <div id="reviewer" hidden>
+    <button class="primary big" type="button" id="rev">Continue as reviewer &rarr;</button>
+    <p class="rev-note">No password needed.</p>
+    <div class="or"><span>or sign in as admin</span></div>
+  </div>
   <form id="f">
-    <div class="field"><label for="u">Username</label><input id="u" name="username" autocomplete="username" required placeholder="admin" autofocus></div>
+    <div class="field"><label for="u">Username</label><input id="u" name="username" autocomplete="username" required placeholder="admin"></div>
     <div class="field"><label for="p">Password</label>
       <div class="pw-wrap"><input id="p" name="password" type="password" autocomplete="current-password" required>
         <button type="button" id="show" aria-label="Show password">Show</button></div></div>
@@ -24,6 +29,24 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
+const goNext = () => {
+  const next = new URLSearchParams(location.search).get('next') || '';
+  location.href = next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';  // same-site paths only
+};
+fetch('/api/login/options').then(r => r.json()).then(o => {
+  if (o.reviewer) { $('reviewer').hidden = false; $('go').classList.remove('primary'); }
+  else $('u').focus();
+}).catch(() => $('u').focus());
+$('rev').onclick = async () => {
+  $('err').textContent = ''; $('rev').disabled = true; $('rev').textContent = 'Opening the dashboard...';
+  try {
+    const r = await fetch('/api/login/reviewer', {method: 'POST'});
+    if (r.ok) return goNext();
+    const d = await r.json().catch(() => ({}));
+    $('err').textContent = typeof d.detail === 'string' ? d.detail : 'Could not open the dashboard. Please try again.';
+  } catch { $('err').textContent = 'Could not reach the server. Please try again.'; }
+  $('rev').disabled = false; $('rev').textContent = 'Continue as reviewer \u2192';
+};
 $('show').onclick = () => { const p = $('p'); const hidden = p.type === 'password'; p.type = hidden ? 'text' : 'password'; $('show').textContent = hidden ? 'Hide' : 'Show'; p.focus(); };
 $('f').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -31,11 +54,7 @@ $('f').addEventListener('submit', async (e) => {
   try {
     const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({username: $('u').value, password: $('p').value})});
-    if (r.ok) {
-      const next = new URLSearchParams(location.search).get('next') || '';
-      location.href = next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';  // same-site paths only
-      return;
-    }
+    if (r.ok) return goNext();
     const d = await r.json().catch(() => ({}));
     $('err').textContent = typeof d.detail === 'string' ? d.detail : 'Sign-in failed. Please try again.';
     $('p').select();

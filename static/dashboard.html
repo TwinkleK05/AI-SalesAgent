@@ -70,7 +70,7 @@
 <div class="page" id="ai" hidden>
   <div class="panels">
     <div class="panel"><h3>Failure simulation</h3>
-      <p class="small muted">Make providers fail on purpose to see the automatic failover.</p>
+      <p class="small muted">Make providers fail on purpose to see the automatic failover. It switches back by itself after 15 minutes.</p>
       <div class="row-actions"><button data-fail="">Normal</button><button data-fail="groq">Groq down</button><button data-fail="groq,gemini">All models down</button></div>
       <div id="failState" class="small"></div>
       <table class="t" id="provTable" style="margin-top:10px"></table>
@@ -240,7 +240,8 @@ async function loadReports() {
 async function loadAI() {
   const s = await api('/api/admin/llm');
   const fail = s.simulate_failure || [];
-  $('failState').innerHTML = fail.length ? `<span class="pill bad">Simulating outage: ${esc(fail.join(' + '))}</span>` : '<span class="pill ok">All providers normal</span>';
+  const ends = s.simulate_failure_until ? ` · back to normal at ${new Date(s.simulate_failure_until * 1000).toLocaleTimeString('en-IN', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata'})} IST` : '';
+  $('failState').innerHTML = fail.length ? `<span class="pill bad">Simulating outage: ${esc(fail.join(' + '))}</span><span class="small muted">${ends}</span>` : '<span class="pill ok">All providers normal</span>';
   $('provTable').innerHTML = '<tr><th>Tier</th><th>Model</th><th>Key set</th><th>Cooldown</th></tr>' + s.providers.map(p =>
     `<tr><td>${esc(p.tier)}</td><td>${esc(p.provider + ':' + p.model)}</td><td>${p.configured ? 'yes' : '<span class="pill bad">no</span>'}</td><td>${p.cooling_down_seconds ? p.cooling_down_seconds + ' s' : '-'}</td></tr>`).join('');
   $('callsTable').innerHTML = '<tr><th>Time</th><th>Purpose</th><th>Model</th><th>Result</th><th class="num">ms</th></tr>' + s.recent_calls.map(c =>

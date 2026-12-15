@@ -276,10 +276,33 @@ def login(body: LoginIn, request: Request, response: Response):
     _rate_limit(f"login:{_client_ip(request)}", 10, 600)  # slows down password guessing
     if not (_same(body.username.strip(), "admin") and _same(body.password, config.ADMIN_PASSWORD)):
         raise HTTPException(401, "Wrong username or password")
+    _start_session(response)
+    return {"ok": True}
+
+
+@app.get("/api/login/options")
+def login_options():
+    return {"reviewer": config.REVIEWER_ACCESS}
+
+
+@app.post("/api/login/reviewer")
+def login_reviewer(request: Request, response: Response):
+    # Reviewer access: the same dashboard without a password, for the people assessing this assignment.
+    if not config.REVIEWER_ACCESS:
+        raise HTTPException(403, "Reviewer access is turned off. Please sign in.")
+    if not config.secret_ok(config.ADMIN_PASSWORD):  # sessions are signed with a key derived from it
+        raise HTTPException(503, "Dashboard disabled: set a strong ADMIN_PASSWORD (8+ characters) on the server.")
+    _rate_limit(f"reviewer:{_client_ip(request)}", 20, 600)
+    _start_session(response)
+    with session_scope() as s:
+        log_event(s, None, "reviewer_signed_in")
+    return {"ok": True}
+
+
+def _start_session(response: Response):
     expires = int(time.time()) + SESSION_HOURS * 3600
     response.set_cookie(SESSION_COOKIE, session_token(expires), max_age=SESSION_HOURS * 3600, httponly=True,
                         samesite="lax", secure=config.IS_DEPLOYED, path="/")
-    return {"ok": True}
 
 
 @app.post("/api/logout")
@@ -422,7 +445,8 @@ class FailureIn(BaseModel):
 def llm_status():
     with session_scope() as s:
         recent = s.query(LLMCall).order_by(LLMCall.id.desc()).limit(25).all()
-        return {"simulate_failure": get_setting(s, "simulate_failure", []), "providers": llm.provider_status(),
+        return {"simulate_failure": llm.simulated_failures(s), "simulate_failure_until": get_setting(s, "simulate_failure_until"),
+                "providers": llm.provider_status(),
                 "recent_calls": [{"at": c.created_at.isoformat() + "Z", "purpose": c.purpose,
                                   "model": f"{c.provider}:{c.model}", "ok": c.success, "fallback": c.was_fallback,
                                   "latency_ms": c.latency_ms, "error": c.error} for c in recent]}
@@ -431,8 +455,11 @@ def llm_status():
 @app.post("/api/admin/llm/simulate-failure", dependencies=[Depends(admin)])
 def simulate_failure(body: FailureIn):
     with session_scope() as s:
-        set_setting(s, "simulate_failure", [p for p in body.providers if p in ("groq", "gemini")])
-        log_event(s, None, "simulate_failure_set", providers=body.providers)
+        providers = [p for p in body.providers if p in ("groq", "gemini")]
+        set_setting(s, "simulate_failure", providers)
+        # Switches itself back to normal, so an outage left on by a visitor can't break the chat for the next one.
+        set_setting(s, "simulate_failure_until", time.time() + llm.SIMULATION_MINUTES * 60 if providers else None)
+        log_event(s, None, "simulate_failure_set", providers=providers)
     llm.reset_cooldowns()
     return {"simulate_failure": body.providers}
 

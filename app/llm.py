@@ -117,12 +117,21 @@ def _error_detail(r: httpx.Response) -> str:
     return re.sub(r"\s+", " ", detail).strip()
 
 
-def _simulated_failures(db=None) -> list:
+SIMULATION_MINUTES = 15  # a failure simulation started from the dashboard ends by itself after this
+
+
+def failures_in_effect(providers: list | None, until: float | None, now: float) -> list:
+    return [] if (until is not None and now >= until) else list(providers or [])
+
+
+def simulated_failures(db=None) -> list:
+    def read(s):
+        return failures_in_effect(get_setting(s, "simulate_failure", []), get_setting(s, "simulate_failure_until"), time.time())
     try:
         if db is not None:
-            return get_setting(db, "simulate_failure", []) or []
+            return read(db)
         with session_scope() as s:
-            return get_setting(s, "simulate_failure", []) or []
+            return read(s)
     except Exception:
         return []
 
@@ -156,7 +165,7 @@ def _clean_messages(messages: list[dict], provider: str) -> list[dict]:
 def chat(messages: list[dict], *, tools: list | None = None, tier: str = "main", purpose: str = "chat",
          temperature: float = 0.4, max_tokens: int = 900, lead_id: int | None = None,
          is_test: bool = False, db=None) -> LLMResult:
-    simulated = _simulated_failures(db)
+    simulated = simulated_failures(db)
     errors = []
     candidates = TIERS[tier]()
     for i, c in enumerate(candidates):

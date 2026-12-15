@@ -64,7 +64,10 @@ PRICE_PER_M_TOKENS = {
 }
 
 # --- Access control
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin")  # dashboard / admin APIs (HTTP Basic, user "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin")  # dashboard / admin APIs (sign-in page; HTTP Basic for scripts)
+# One-click "Continue as reviewer" on the sign-in page, so the assignment reviewers need no password.
+# Set REVIEWER_ACCESS=off once the review is over.
+REVIEWER_ACCESS = os.getenv("REVIEWER_ACCESS", "on").strip().lower() not in ("off", "0", "false", "no")
 JOB_TOKEN = os.getenv("JOB_TOKEN", "local-job-token")  # used by the GitHub Actions scheduler
 # Deployed (Postgres) means reachable from the internet: default or placeholder secrets are refused there.
 IS_DEPLOYED = not DATABASE_URL.startswith("sqlite")

@@ -1,6 +1,6 @@
 # Live demo guide
 
-Live app: https://ai-sales-agent-xts4.onrender.com · dashboard: `/dashboard` (user `admin`, password shared separately).
+Live app: https://ai-sales-agent-xts4.onrender.com · dashboard: `/dashboard` (click **Continue as reviewer**: no password needed).
 
 The demo is live: evaluators can type anything. Below are example messages and **what to point at** for each
 required case. Keep the chat's **"tech details"** box ticked so every reply shows the model used and its latency.
@@ -62,7 +62,7 @@ correct. After the answer, the profile shows the corrected value with the earlie
 
 *AI reliability* → **Groq down** → send a message: it is answered by Gemini (tech details shows `gemini:...`; the chat
 notes the backup model). → **All models down** → the customer gets an apology plus a scheduled specialist callback;
-the lead is flagged for a human; an *llm_outage* event is logged. → **Normal** to restore.
+the lead is flagged for a human; an *llm_outage* event is logged. → **Normal** to restore (it also switches back by itself after 15 minutes).
 Also real: Groq's free tier allows 8,000 tokens a minute and 200,000 tokens a day per model, so in fast conversations, or after a busy day, you will see genuine fallbacks.
 
 ## 8. No further communication
