@@ -120,10 +120,19 @@ else {
   });
 }
 if (!('speechSynthesis' in window)) document.getElementById('voiceWrap').style.display = 'none';
+// What the voice should say: the words only, never formatting ("asterisk asterisk" for **bold**).
+function speakable(text) {
+  return text
+    .replace(/^\s*[-•]\s+/gm, '')        // bullet dashes at the start of a line
+    .replace(/[*_`#>~]/g, '')            // Markdown symbols
+    .replace(/([^.!?:;,\s])[ \t]*\n+/g, '$1.\n') // a short pause at the end of each list item or heading
+    .replace(/(Rs\.?|₹)\s?(?=\d)/g, 'rupees ')
+    .replace(/\s+/g, ' ').trim();
+}
 function speak(text) {
   if (!$voice.checked || !('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/Rs\./g, 'rupees'));
+  const u = new SpeechSynthesisUtterance(speakable(text));
   u.lang = 'en-IN'; u.rate = 1.03;
   const v = speechSynthesis.getVoices().find(v => v.lang === 'en-IN');
   if (v) u.voice = v;
