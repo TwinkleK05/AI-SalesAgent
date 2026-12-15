@@ -420,6 +420,7 @@ def _apply_opt_out(s, lead: Lead, reason: str):
     lead.opted_out_at = utcnow()
     lead.status = "opted_out"
     lead.disposition = "opted_out"
+    lead.needs_human = False  # no specialist call either: opting out covers every channel
     for f in s.query(FollowUp).filter_by(lead_id=lead.id, status="scheduled").all():
         f.status, f.skip_reason = "cancelled", "customer opted out"
     log_event(s, lead.id, "opt_out", reason=reason)

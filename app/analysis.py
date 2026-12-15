@@ -118,7 +118,7 @@ def close_and_analyse(s, conv: Conversation) -> dict:
 
     # Facts in the database beat the model's reading of the transcript.
     if lead.opted_out:
-        a["disposition"], a["followup_in_hours"] = "opted_out", None
+        a["disposition"], a["followup_in_hours"], a["needs_human"] = "opted_out", None, False
     elif s.query(Application).filter_by(lead_id=lead.id).first():
         a["disposition"] = "application_created"
     elif lead.status == "not_eligible":
