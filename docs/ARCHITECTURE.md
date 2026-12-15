@@ -90,6 +90,8 @@ side exits: `not_eligible`, `lost` (not interested, or 4 follow-ups without a re
 ## Security and privacy
 
 - Secrets only in environment variables; `.env` is git-ignored.
-- Dashboard behind HTTP Basic auth; scheduler endpoints need a secret header.
+- Dashboard behind a sign-in page: a signed, HttpOnly session cookie (12 hours, keyed to the admin password, so changing
+  the password signs everyone out); 10 sign-in attempts per 10 minutes per IP. Scripts may still use HTTP Basic.
+  Scheduler endpoints need a secret header.
 - Customer chat links use unguessable tokens.
 - Synthetic data only; outbound messages go to a simulated outbox, never to real people.

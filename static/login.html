@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - Sales dashboard (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="auth">
+<main class="auth-card">
+  <div class="brandline"><div class="logo">R</div><div><b>Riya</b><span>Sales console</span></div><div class="spacer"></div><span class="demo-tag">Demo</span></div>
+  <h1>Sign in to the dashboard</h1>
+  <p class="sub">Leads, conversations, follow-ups, reports and evaluations.</p>
+  <form id="f">
+    <div class="field"><label for="u">Username</label><input id="u" name="username" autocomplete="username" required placeholder="admin" autofocus></div>
+    <div class="field"><label for="p">Password</label>
+      <div class="pw-wrap"><input id="p" name="password" type="password" autocomplete="current-password" required>
+        <button type="button" id="show" aria-label="Show password">Show</button></div></div>
+    <button class="primary big" type="submit" id="go">Sign in</button>
+    <div class="error-msg" id="err" role="alert"></div>
+  </form>
+  <div class="auth-foot"><a href="/">&larr; Customer site</a><span>Synthetic data only</span></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+$('show').onclick = () => { const p = $('p'); const hidden = p.type === 'password'; p.type = hidden ? 'text' : 'password'; $('show').textContent = hidden ? 'Hide' : 'Show'; p.focus(); };
+$('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('err').textContent = ''; $('go').disabled = true; $('go').textContent = 'Signing in...';
+  try {
+    const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({username: $('u').value, password: $('p').value})});
+    if (r.ok) {
+      const next = new URLSearchParams(location.search).get('next') || '';
+      location.href = next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';  // same-site paths only
+      return;
+    }
+    const d = await r.json().catch(() => ({}));
+    $('err').textContent = typeof d.detail === 'string' ? d.detail : 'Sign-in failed. Please try again.';
+    $('p').select();
+  } catch { $('err').textContent = 'Could not reach the server. Please try again.'; }
+  finally { $('go').disabled = false; $('go').textContent = 'Sign in'; }
+});
+</script>
+</body>
+</html>

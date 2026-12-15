@@ -1,5 +1,8 @@
 """FastAPI app: customer chat, lead intake, admin dashboard APIs and scheduler hooks."""
+import base64
 import csv
+import hashlib
+import hmac
 import io
 import secrets
 import time
@@ -7,9 +10,8 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -35,15 +37,49 @@ async def lifespan(_app):
 
 app = FastAPI(title="AI Sales Agent - Bajaj Finserv Personal Loans (demo)", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-security = HTTPBasic()
+# -- dashboard sign-in: a sign-in page sets a signed session cookie. HTTP Basic still works for scripts, but no
+# response asks the browser for it, so the browser's own login pop-up never appears.
+SESSION_COOKIE = "admin_session"
+SESSION_HOURS = 12
 
 
-def admin(creds: HTTPBasicCredentials = Depends(security)):
+def _same(a: str, b: str) -> bool:
+    return secrets.compare_digest(a.encode(), b.encode())  # bytes: works for any characters
+
+
+def _session_sig(expires: int) -> str:
+    # Keyed by the admin password: changing the password signs everyone out.
+    key = hashlib.sha256(f"dashboard-session:{config.ADMIN_PASSWORD}".encode()).digest()
+    return hmac.new(key, str(expires).encode(), hashlib.sha256).hexdigest()
+
+
+def session_token(expires: int) -> str:
+    return f"{expires}.{_session_sig(expires)}"
+
+
+def valid_session(token: str | None) -> bool:
+    expires, _, sig = (token or "").partition(".")
+    return expires.isdigit() and int(expires) > time.time() and _same(sig, _session_sig(int(expires)))
+
+
+def _is_admin(request: Request) -> bool:
     if not config.secret_ok(config.ADMIN_PASSWORD):
         raise HTTPException(503, "Dashboard disabled: set a strong ADMIN_PASSWORD (8+ characters) on the server.")
-    if not (secrets.compare_digest(creds.username, "admin")
-            and secrets.compare_digest(creds.password, config.ADMIN_PASSWORD)):
-        raise HTTPException(401, "Unauthorized", headers={"WWW-Authenticate": "Basic"})
+    if valid_session(request.cookies.get(SESSION_COOKIE)):
+        return True
+    auth = request.headers.get("authorization", "")
+    if auth[:6].lower() == "basic ":
+        try:
+            user, _, pw = base64.b64decode(auth[6:]).decode().partition(":")
+        except ValueError:
+            return False
+        return _same(user, "admin") and _same(pw, config.ADMIN_PASSWORD)
+    return False
+
+
+def admin(request: Request):
+    if not _is_admin(request):
+        raise HTTPException(401, "Please sign in")
 
 
 def job_auth(x_job_token: str = Header("")):
@@ -210,9 +246,42 @@ def home():
     return FileResponse(STATIC / "index.html")
 
 
-@app.get("/dashboard", dependencies=[Depends(admin)])
-def dashboard():
+@app.get("/dashboard")
+def dashboard(request: Request):
+    if not _is_admin(request):
+        return RedirectResponse("/login?next=/dashboard", status_code=303)
     return FileResponse(STATIC / "dashboard.html")
+
+
+@app.get("/login")
+def login_page(request: Request):
+    if _is_admin(request):
+        return RedirectResponse("/dashboard", status_code=303)
+    return FileResponse(STATIC / "login.html")
+
+
+class LoginIn(BaseModel):
+    username: str = Field(max_length=100)
+    password: str = Field(max_length=200)
+
+
+@app.post("/api/login")
+def login(body: LoginIn, request: Request, response: Response):
+    if not config.secret_ok(config.ADMIN_PASSWORD):
+        raise HTTPException(503, "Dashboard disabled: set a strong ADMIN_PASSWORD (8+ characters) on the server.")
+    _rate_limit(f"login:{_client_ip(request)}", 10, 600)  # slows down password guessing
+    if not (_same(body.username.strip(), "admin") and _same(body.password, config.ADMIN_PASSWORD)):
+        raise HTTPException(401, "Wrong username or password")
+    expires = int(time.time()) + SESSION_HOURS * 3600
+    response.set_cookie(SESSION_COOKIE, session_token(expires), max_age=SESSION_HOURS * 3600, httponly=True,
+                        samesite="lax", secure=config.IS_DEPLOYED, path="/")
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(response: Response):
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"ok": True}
 
 
 @app.get("/health")
@@ -426,8 +495,10 @@ def reports_list():
                 for r in s.query(Report).order_by(Report.id.desc()).limit(30)]
 
 
-@app.get("/reports/{report_id}", dependencies=[Depends(admin)], response_class=HTMLResponse)
-def report_view(report_id: int):
+@app.get("/reports/{report_id}", response_class=HTMLResponse)
+def report_view(report_id: int, request: Request):
+    if not _is_admin(request):
+        return RedirectResponse(f"/login?next=/reports/{report_id}", status_code=303)
     with session_scope() as s:
         r = s.get(Report, report_id)
         if not r:

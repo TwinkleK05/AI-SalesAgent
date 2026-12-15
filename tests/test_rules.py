@@ -208,5 +208,19 @@ class QuietHours(unittest.TestCase):
         self.assertEqual(_next_allowed_time(datetime(2026, 12, 15, 8, 30)), datetime(2026, 12, 15, 8, 30))
 
 
+class DashboardSession(unittest.TestCase):
+    def test_signed_session_cookie(self):
+        import time
+        from app.main import session_token, valid_session
+        good = session_token(int(time.time()) + 600)
+        self.assertTrue(valid_session(good))
+        self.assertFalse(valid_session(session_token(int(time.time()) - 1)))  # expired
+        expires, sig = good.split(".")
+        self.assertFalse(valid_session(f"{int(expires) + 3600}.{sig}"))       # lifetime edited
+        self.assertFalse(valid_session(f"{expires}.{'0' * len(sig)}"))       # signature forged
+        for junk in (None, "", "abc", "1.2.3", ".x"):
+            self.assertFalse(valid_session(junk))
+
+
 if __name__ == "__main__":
     unittest.main()
