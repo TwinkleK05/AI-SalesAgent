@@ -38,12 +38,14 @@ evals:       knowledge + scenarios, stored per prompt version         -> dashboa
 
 ### Product knowledge: prompt v1 → v2
 
-| | v1 | v2 |
-|---|---|---|
-| Accuracy | 83.3% (10/12) | **100% (12/12)** |
-| Replies blocked/flagged | 8.3% | **0%** |
-| Average reply time | 1.40 s | 1.44 s |
-| Model | gpt-oss-120b | gpt-oss-120b |
+| | v1 | v2 | v2 re-run after all later fixes |
+|---|---|---|---|
+| Accuracy | 83.3% (10/12) | **100% (12/12)** | **100% (12/12)** |
+| Replies blocked/flagged | 8.3% | **0%** | **0%** (with the new amount and timeline guardrails) |
+| Average reply time | 1.40 s | 1.44 s | 2.91 s |
+| Model | gpt-oss-120b | gpt-oss-120b | Gemini 3.5 Flash-Lite (11), gpt-oss-20b (1): both Groq models had reached their daily token cap |
+
+The re-run doubles as a test of the fallback path: the backup model answered every product question correctly.
 
 ### Conversation scenarios
 
@@ -78,6 +80,30 @@ scenario. Most replies came from backup models because the day's Groq quota was 
 |---|---|---|---|
 | Competitor: a correct refusal ("I understand how valuable a waived processing fee can be... I'm not able to change it") was blocked twice and replaced by the generic fallback | **Our guardrail:** a pattern added earlier that day matched "waived processing fee" as a phrase | Pattern now matches offers only ("you'll get a waived..."); this sentence is a regression test | **pass**, judge 5/5/5/5/5 |
 | Contradictory: conflict caught, but the judge wanted employment, EMIs **and** CIBIL asked in the same message | Agent asked about the conflict only; after a prompt rule it asked about the conflict plus employment and EMIs, and the judge still wanted CIBIL too | Prompt: ask for the next missing details alongside the conflict question. **Expectation changed** to "some of the missing details", because the agent deliberately asks at most three things per message | Re-graded the same transcript: **pass**, 5/5/5/5/5 |
+
+### Live check on the deployed app (2026-12-15)
+
+One scripted customer on the public URL (a test lead, kept out of reports), against Render + Neon:
+
+| Step | Result |
+|---|---|
+| Opening message | Greeting that names the product and asks the purpose (gpt-oss-120b) |
+| "5 lakh for my sister's wedding, 31, salaried, 85,000" | All 5 details saved in one tool call; asked only for EMIs and CIBIL |
+| "No EMIs, CIBIL 760, EMI over 3 years?" | Eligibility ran automatically (eligible, up to Rs. 12,10,000); EMI Rs. 17,455 at 15.5% for 36 months: checked by hand, exact |
+| Groq switched off (simulated) | "Processing fee?" answered from the knowledge base by Gemini 3.5 Flash-Lite |
+| Groq and Gemini switched off | Apology, details kept, specialist callback booked, lead flagged for a human; no model call made |
+| "Please stop messaging me" | Opted out by rule, no model call; pending callback cancelled |
+
+Real Groq limits showed up too: the second turn hit a rate limit on gpt-oss-120b, then on gpt-oss-20b, and Gemini
+answered. No turn failed. Problems found in this check and in the report it led to:
+
+| # | Problem | Fix |
+|---|---|---|
+| 17 | The opted-out customer stayed in the "needs a human" list (set by the earlier outage), so a specialist could have called someone who said stop | Opting out clears the human flag; post-chat analysis cannot set it again for an opted-out lead |
+| 18 | The log cut provider errors at 150 characters, before Groq says which limit was hit | The provider's own message is kept (account ids removed); the AI performance section counts per-minute and daily caps separately |
+| 19 | With fix 18 in place, the knowledge re-run showed a third Groq limit: **200,000 tokens a day per model**, which binds before the 100 requests a day | Capacity figures corrected in Model selection, Unit economics and Limitations |
+| 20 | The first automatically delivered report showed a 16.7% flagged-reply rate and 2.7 s median reply time with zero real conversations | Reply latency and flagged rate counted every message, including eval and test chats; they now count real leads only, like every other metric |
+| 21 | Regenerated sample report: headings read "Highlights (3 bullets with the most important numbers)" | The prompt put instructions inside the headings and the model copied them. Headings and instructions are now separate, and copied instructions are stripped (unit test) |
 
 Every reply the guardrails have blocked so far (4) turned out to be a false alarm, and all four pass the current
 rules. The one real slip ("Rs. 5,000,000" for a 5 lakh loan) happened before the amount check existed and was found

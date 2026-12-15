@@ -5,8 +5,10 @@ Google's free APIs. Within that, choices were made on accuracy, latency, reliabi
 Measured results: [benchmark_results.md](benchmark_results.md).
 
 Free-tier facts checked on 2026-12-15 from the providers' own responses:
-- Groq: **100 requests/day and 8,000 tokens/minute per model** (from `x-ratelimit-*` headers). Limits are per
-  model, so using several models multiplies the daily capacity. `llama-3.1-8b-instant` is no longer offered.
+- Groq: **100 requests/day and 8,000 tokens/minute per model** (from `x-ratelimit-*` headers), and
+  **200,000 tokens/day per model** (from a 429 response; not in the headers). With ~3,000-token prompts the token cap
+  binds first: about 65 calls a day per model. Limits are per model, so using several models multiplies the daily
+  capacity. `llama-3.1-8b-instant` is no longer offered.
 - Gemini: `gemini-2.5-flash` is "no longer available to new users"; `gemini-flash-latest` timed out (>30 s).
   `gemini-3.5-flash` is limited to **20 requests/day** on the free tier (quota id
   `GenerateRequestsPerDayPerProjectPerModel-FreeTier`, value 20, seen in a 429 response). Google does not publish
@@ -29,7 +31,7 @@ the new call is rate-limited.
 
 | Job | Model | Why | Alternatives considered | Trade-off accepted |
 |---|---|---|---|---|
-| **Conversation + tool calling** | Groq `openai/gpt-oss-120b` (reasoning effort *low*) | Reliable tool calling (see benchmark), ~1–2 s replies on Groq hardware; 12/12 on the knowledge eval with prompt v2 | `gpt-oss-20b` (faster, weaker at multi-step tool use); `qwen3.8-27b`; Gemini 3.5 flash (strong but ~9 s); paid frontier models (excluded by the free constraint) | 100 requests/day at 2–3 calls per customer turn is roughly 35–50 turns a day on this model; heavier traffic flows to the backups |
+| **Conversation + tool calling** | Groq `openai/gpt-oss-120b` (reasoning effort *low*) | Reliable tool calling (see benchmark), ~1–2 s replies on Groq hardware; 12/12 on the knowledge eval with prompt v2 | `gpt-oss-20b` (faster, weaker at multi-step tool use); `qwen3.8-27b`; Gemini 3.5 flash (strong but ~9 s); paid frontier models (excluded by the free constraint) | 200,000 tokens/day at ~3,000 tokens a call and 2–3 calls per customer turn is roughly 25–30 turns a day on this model; heavier traffic flows to the backups (12/12 on the knowledge eval when Gemini 3.5 Flash-Lite answered) |
 | **First fallback** | Groq `openai/gpt-oss-20b` | Same family and prompt behaviour as the main model, separate quota, same provider SDK format | Going straight to Gemini | Same provider: a Groq-wide outage takes out both, which is why the third option is a different company |
 | **Second fallback** | Gemini `gemini-3.5-flash-lite` | Different provider (independent failure), 6/6 in the benchmark, supports the same OpenAI-style tool calls | `gemini-3.5-flash` (better, but ~12 s and 20 requests/day) | Replies take ~5 s instead of ~1–2 s; key scenarios are tested on it |
 | **Third fallback** | Gemini `gemini-3.1-flash-lite` | Separate per-model quota at the same provider, so one exhausted Gemini quota doesn't end the chain | None needed beyond this for a demo | Older model; only reached if three other quotas or providers fail |

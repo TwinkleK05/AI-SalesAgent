@@ -58,7 +58,7 @@ flowchart LR
 | Web chat + browser voice | Works live in any demo with zero setup or cost; voice shows the CredResolve-relevant path | Telephony (Twilio/Vapi): realistic but paid, and fragile in a live demo. WhatsApp sandbox: only reaches opted-in test numbers |
 | Tools for maths and decisions | Numbers are exact and auditable; the model can't make up an EMI | Letting the model compute: unreliable |
 | Rules for opt-out and guardrails | Compliance must not depend on a model being up or obedient | LLM-only moderation: slower, can fail open |
-| One analysis call per conversation | Free tiers allow ~100 requests/day per Groq model; classifying every message would burn the quota | Per-message intent/sentiment model: better real-time signals, 2x the calls |
+| One analysis call per conversation | Free tiers allow 100 requests and 200,000 tokens a day per Groq model; classifying every message would burn the quota | Per-message intent/sentiment model: better real-time signals, 2x the calls |
 | Postgres on Neon | Render's free disk is wiped on restart; Render's free Postgres expires after 30 days | SQLite on disk (data loss), Supabase (similar) |
 | GitHub Actions as scheduler | Free; the free Render instance sleeps and can't run timers | Render cron jobs (paid), an always-on worker (paid) |
 | Daily report delivered as a GitHub issue | Free and needs no extra account or password; GitHub notifies the repository's watchers; the dashboard records where each report went | Gmail SMTP (built in, optional: needs an app password), Slack webhook |

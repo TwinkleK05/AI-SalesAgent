@@ -63,7 +63,7 @@ correct. After the answer, the profile shows the corrected value with the earlie
 *AI reliability* → **Groq down** → send a message: it is answered by Gemini (tech details shows `gemini:...`; the chat
 notes the backup model). → **All models down** → the customer gets an apology plus a scheduled specialist callback;
 the lead is flagged for a human; an *llm_outage* event is logged. → **Normal** to restore.
-Also real: Groq's free tier allows 8,000 tokens/minute, so in fast conversations you may see genuine fallbacks.
+Also real: Groq's free tier allows 8,000 tokens a minute and 200,000 tokens a day per model, so in fast conversations, or after a busy day, you will see genuine fallbacks.
 
 ## 8. No further communication
 

@@ -24,6 +24,10 @@ From 11 evaluation conversations with 2+ customer turns:
 List prices used (USD per 1M tokens, in/out): gpt-oss-120b 0.15/0.60 · gpt-oss-20b 0.075/0.30 ·
 qwen3.8-27b 0.29/0.59 · Gemini flash 0.30/2.50. Kept in `app/config.py`; the dashboard and daily report recompute from it.
 
+The dashboard and the daily report show a broader figure, **all** AI spend (openings, chats, analysis, follow-up
+messages, the report's own insights) divided by conversations: Rs. 0.7 in the [sample report](sample_report.html).
+Section 2 below adds those same parts up per lead.
+
 ## 2. AI cost per lead and per application (measured cost × assumed behaviour)
 
 | Per lead | Assumption | Cost |
@@ -47,7 +51,7 @@ Daily report: one call (~3,000 tokens) per day, about Rs. 0.10, which doesn't ma
 | App hosting (Render) | Rs. 0, sleeps when idle | ~$7/month always-on instance |
 | Database (Neon) | Rs. 0, 0.5 GB class | ~$19/month |
 | Scheduler (GitHub Actions) | Rs. 0 | Rs. 0 |
-| LLM | Rs. 0, ~100 requests/day per Groq model | per token, as above |
+| LLM | Rs. 0, 100 requests and 200,000 tokens a day per Groq model | per token, as above |
 
 At 10,000 leads a month, infrastructure adds about Rs. 0.22 per lead ($26 × 85 / 10,000).
 
@@ -81,6 +85,12 @@ outcome**, not model choice. The dashboard and daily report track both.
 
 ## 6. Free-tier capacity (what this deployment can handle at Rs. 0)
 
-Groq: 100 requests/day per model. At ~2 calls per customer turn, the main model covers roughly 50 customer turns
-a day; the backup model and Gemini add more. That's about 30–60 full conversations a day before quality drops to
-the fallback models. Plenty for a demo; production needs a paid tier.
+Groq: 100 requests and 200,000 tokens a day per model. The token cap binds first: at ~3,000 tokens a call and
+~2 calls per customer turn, the main model covers roughly 30 customer turns a day, the backup model as many again,
+and Gemini adds more. That's about 15–25 full conversations a day before replies move to Gemini 3.5 Flash-Lite,
+which scored 12/12 on the knowledge eval. Enough for a demo; production needs a paid tier.
+
+Groq also caps each model at 8,000 tokens a minute. A turn with tool calls is 2–3 calls of about 3,000 prompt tokens,
+so a second quick turn inside the same minute is served by the backup model. Seen on the live app on 15 Dec 2026:
+the first turn (about 7,300 tokens in 20 seconds) ran on gpt-oss-120b; within the next turn Groq refused both
+gpt-oss models and Gemini 3.5 Flash-Lite answered, and no turn failed.
